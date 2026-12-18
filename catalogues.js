@@ -114,6 +114,7 @@ async function openCatalogue(c) {
   $('catTitle').textContent = c.title;
   $('catBack').hidden = false; $('catTools').hidden = false;
   $('catFind').value = '';
+  hits.token++; Object.assign(hits, { list: [], byPage: new Map(), index: -1, done: true, query: '' }); showCount();
   const body = $('catBody');
   body.replaceChildren(el('p', { class: 'catnote', textContent: 'Opening…' }));
   try {
@@ -161,6 +162,7 @@ async function drawPages(scrollTo) {
     const slot = el('div', { class: 'catpage', 'data-n': n, style: `width:${width}px;height:${width * base.height / base.width}px` },
       el('span', { class: 'pnum', textContent: `${n} / ${doc.numPages}` }));
     slots.push(slot); pages.append(slot);
+    paintHits(slot, n);
   }
   body.replaceChildren(pages);
   $('catPage').textContent = `${doc.numPages} pages`;
@@ -200,30 +202,76 @@ function zoom(f) {
   drawPages(keep);
 }
 
-// Finds pages whose text contains the search words, e.g. a part number.
-async function find(q) {
-  const doc = state.doc; if (!doc || !q.trim()) return drawPages(currentPage());
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const body = $('catBody');
-  const list = el('div', { class: 'group' });
-  const status = el('p', { class: 'catnote', textContent: 'Searching…' });
-  body.replaceChildren(status, list);
-  const token = ++renderToken;
-  let hits = 0;
-  for (let n = 1; n <= doc.numPages; n++) {
-    if (token !== renderToken) return;
-    const text = (await (await doc.getPage(n)).getTextContent()).items.map(i => i.str).join(' ');
-    const low = text.toLowerCase();
-    if (words.every(w => low.includes(w))) {
-      hits++;
-      const i = low.indexOf(words[0]);
-      const snip = text.slice(Math.max(0, i - 40), i + 80).replace(/\s+/g, ' ').trim();
-      list.append(el('button', { type: 'button', class: 'catopen', onclick: () => drawPages(n) },
-        el('span', { class: 'catico', textContent: String(n) }), el('span', { textContent: snip || `Page ${n}` })));
-    }
-    if (n % 10 === 0) status.textContent = `Searching… page ${n} of ${doc.numPages}`;
+// Find: highlights every match on the pages themselves, like Preview, with next/previous to jump between them.
+// Match boxes are kept as fractions of the page size, so they stay put when zooming.
+const hits = { list: [], byPage: new Map(), index: -1, token: 0, done: true };
+
+function paintHits(slot, n) {
+  slot.querySelectorAll('.hl').forEach(h => h.remove());
+  const cur = hits.list[hits.index];
+  for (const r of hits.byPage.get(n) || []) {
+    slot.append(el('div', { class: 'hl' + (r === cur ? ' cur' : ''),
+      style: `left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%` }));
   }
-  status.textContent = hits ? `Found on ${hits} page${hits > 1 ? 's' : ''}. Tap one to open it.` : 'Not found in this catalogue. Scanned catalogues may have no searchable text.';
+}
+function repaintAll() {
+  for (const slot of $('catBody').querySelectorAll('.catpage')) paintHits(slot, +slot.dataset.n);
+}
+function showCount() {
+  const total = hits.list.length;
+  $('catCount').textContent = !hits.query ? '' : total ? `${hits.index + 1} of ${total}${hits.done ? '' : '…'}` : hits.done ? 'Not found' : 'Searching…';
+  $('catPrev').hidden = $('catNext').hidden = !total;
+}
+function goTo(i) {
+  if (!hits.list.length) return;
+  hits.index = (i + hits.list.length) % hits.list.length;
+  const r = hits.list[hits.index];
+  repaintAll(); showCount();
+  const slot = $('catBody').querySelector(`.catpage[data-n="${r.page}"]`);
+  if (!slot) return;
+  const body = $('catBody');
+  const top = slot.offsetTop + r.y * slot.offsetHeight - body.clientHeight / 3;
+  const left = slot.offsetLeft + r.x * slot.offsetWidth - body.clientWidth / 3;
+  body.scrollTo({ top, left: Math.max(0, left), behavior: 'smooth' });
+}
+
+async function find(q) {
+  const doc = state.doc;
+  const token = ++hits.token;
+  Object.assign(hits, { list: [], byPage: new Map(), index: -1, done: false, query: q.trim() });
+  repaintAll(); showCount();
+  if (!doc || !hits.query) { hits.done = true; showCount(); return; }
+  const needle = hits.query.toLowerCase();
+  const words = needle.split(/\s+/).filter(Boolean);
+  for (let n = 1; n <= doc.numPages; n++) {
+    if (token !== hits.token || doc !== state.doc) return;
+    const page = await doc.getPage(n);
+    const vp = page.getViewport({ scale: 1 });
+    const items = (await page.getTextContent()).items.filter(it => it.str);
+    const box = (it, from, len) => {
+      const t = pdfjs.Util.transform(vp.transform, it.transform);
+      const h = Math.hypot(t[2], t[3]) || 10, w = it.width || 0, L = it.str.length || 1;
+      const x = t[4] + w * from / L, y = t[5] - h * 0.85;
+      return { page: n, x: x / vp.width - 0.002, y: y / vp.height - 0.002, w: Math.max(w * len / L, 4) / vp.width + 0.004, h: h * 1.1 / vp.height + 0.004 };
+    };
+    const found = [];
+    for (const it of items) {
+      const low = it.str.toLowerCase();
+      for (let k = low.indexOf(needle); k >= 0; k = low.indexOf(needle, k + needle.length)) found.push(box(it, k, needle.length));
+    }
+    // Phrase split across separate bits of text: mark each word instead.
+    if (!found.length && words.length > 1 && items.map(i => i.str).join(' ').toLowerCase().includes(needle)) {
+      for (const it of items) { const low = it.str.toLowerCase(); for (const wd of words) { const k = low.indexOf(wd); if (k >= 0) found.push(box(it, k, wd.length)); } }
+    }
+    if (found.length) {
+      hits.byPage.set(n, found); hits.list.push(...found);
+      const slot = $('catBody').querySelector(`.catpage[data-n="${n}"]`);
+      if (slot) paintHits(slot, n);
+      if (hits.index < 0) goTo(0);
+    }
+    if (n % 5 === 0 || found.length) showCount();
+  }
+  hits.done = true; showCount();
 }
 
 // ---------- wiring ----------
@@ -232,8 +280,15 @@ $('catClose').addEventListener('click', close);
 $('catBack').addEventListener('click', () => { state.doc?.destroy?.(); state.doc = null; renderToken++; showList(); });
 $('catZoomIn').addEventListener('click', () => zoom(1.25));
 $('catZoomOut').addEventListener('click', () => zoom(0.8));
-$('catFind').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); find(e.target.value); } });
-$('catFind').addEventListener('search', e => { if (!e.target.value) drawPages(1); });
+$('catFind').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  if (hits.query && hits.query === e.target.value.trim() && hits.list.length) goTo(hits.index + (e.shiftKey ? -1 : 1));
+  else find(e.target.value);
+});
+$('catFind').addEventListener('search', e => { if (!e.target.value) find(''); });
+$('catNext').addEventListener('click', () => goTo(hits.index + 1));
+$('catPrev').addEventListener('click', () => goTo(hits.index - 1));
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('catPanel').hidden && !document.querySelector('dialog[open]')) close(); });
 let resizeT;
 addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (state.view === 'doc' && state.doc && !$('catPanel').hidden) drawPages(currentPage()); }, 300); });

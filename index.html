@@ -65,7 +65,10 @@
     <button id="catClose" class="navbtn bold">Done</button>
   </div>
   <div id="catTools" class="cattools" hidden>
-    <label class="searchfield"><input id="catFind" type="search" enterkeyhint="search" placeholder="Find a part number or word" aria-label="Find in catalogue"></label>
+    <label class="searchfield"><input id="catFind" type="search" enterkeyhint="search" placeholder="Find part no. or word" aria-label="Find in catalogue"></label>
+    <span id="catCount" class="catcount" aria-live="polite"></span>
+    <button id="catPrev" class="navbtn" aria-label="Previous match" hidden>‹</button>
+    <button id="catNext" class="navbtn" aria-label="Next match" hidden>›</button>
     <span id="catPage" class="catpagecount"></span>
     <button id="catOffline" class="navbtn catoffline" hidden></button>
     <button id="catZoomOut" class="navbtn" aria-label="Zoom out">−</button>
