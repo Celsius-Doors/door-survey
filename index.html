@@ -40,11 +40,15 @@
   </label>
   <div id="filters" class="segmented" role="group" aria-label="Show form type"></div>
   <div id="list"></div>
+  <div class="group bugrow"><a class="addrow bug" href="#" data-bug>Report a problem</a></div>
+  <p class="groupfoot">Opens an email to the app's developer with details of your device attached.</p>
 </main>
 
 <main id="formView" hidden>
   <div class="largetitle" id="formHead"><h1><span id="formTitle"></span><span class="sub" id="formSub"></span></h1></div>
   <form id="form" autocomplete="off"></form>
+  <h2 class="grouphead">Help</h2>
+  <div class="group"><a class="addrow bug" href="#" data-bug>Report a problem</a></div>
 </main>
 
 <dialog id="dlg">
@@ -55,6 +59,7 @@
   </form>
 </dialog>
 
+<script src="config.js"></script>
 <script src="forms.js"></script>
 <script src="pdf.js"></script>
 <script src="form-pdf.js"></script>

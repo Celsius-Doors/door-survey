@@ -164,3 +164,7 @@ dialog p { margin: 0; padding: 0 16px 4px; font-size: 13px; color: var(--muted);
 .emptybox { text-align: center; padding: 60px 20px; color: var(--muted); }
 .emptybox b { display: block; color: var(--ink); font-size: 20px; margin-bottom: 4px; }
 @media (hover: hover) { #list .row .open:hover { background: color-mix(in srgb, var(--fill) 50%, transparent); } }
+
+/* Report a problem */
+a.addrow { text-decoration: none; }
+.bugrow { margin-top: 28px; }
