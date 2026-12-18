@@ -1,4 +1,4 @@
-// Catalogues panel: browse parts catalogue PDFs beside the survey you're working on.
+// Catalogues and Manuals panels: browse PDFs beside the survey you're working on.
 // Catalogues come from two places:
 //   - catalogues/catalogues.json on the website (shared with everyone who uses the app)
 //   - PDFs added on this device with "Add catalogue" (kept on this device only)
@@ -52,9 +52,14 @@ const state = { view: 'list', cat: null, doc: null, zoom: 1, query: '' };
 let shared = [];
 let renderToken = 0;
 
+// PDF sections. Each has its own button in the top bar and its own list on the website.
+const KINDS = {
+  cat: { title: 'Catalogues', json: 'catalogues/catalogues.json', noun: 'catalogue' },
+  man: { title: 'Manuals', json: 'manuals/manuals.json', noun: 'manual' },
+};
 async function loadShared() {
   try {
-    const r = await fetch('catalogues/catalogues.json', { cache: 'no-cache' });
+    const r = await fetch(KINDS[tab].json, { cache: 'no-cache' });
     const list = r.ok ? await r.json() : [];
     shared = Array.isArray(list) ? list.filter(c => c && c.file).map(c => ({ id: 'web:' + c.file, title: String(c.title || c.file), group: String(c.group || ''), file: c.file, shared: true })) : [];
   } catch (e) { shared = []; }
@@ -66,18 +71,21 @@ let tab = 'cat';
 function open(which = tab) {
   document.body.classList.add('cat-open');
   $('catPanel').hidden = false;
-  if (which !== tab || state.view === 'list' || which === 'web') { tab = which; }
+  if (which !== tab) state.query = '';
+  tab = which;
   $('catBtn').setAttribute('aria-pressed', String(tab === 'cat'));
+  $('manBtn').setAttribute('aria-pressed', String(tab === 'man'));
   $('webBtn').setAttribute('aria-pressed', String(tab === 'web'));
-  $('catPanel').setAttribute('aria-label', tab === 'web' ? 'Websites' : 'Catalogues');
+  $('catPanel').setAttribute('aria-label', tab === 'web' ? 'Websites' : KINDS[tab].title);
   if (tab === 'web') showWebsites();
-  else if (state.view !== 'doc') showList();
+  else if (state.view !== 'doc' || state.cat?.kind !== tab) showList();
   else { $('catTitle').textContent = state.cat.title; $('catBack').hidden = false; $('catTools').hidden = false; drawPages(currentPage()); }
 }
 function close() {
   document.body.classList.remove('cat-open');
   $('catPanel').hidden = true;
   $('catBtn').setAttribute('aria-pressed', 'false');
+  $('manBtn').setAttribute('aria-pressed', 'false');
   $('webBtn').setAttribute('aria-pressed', 'false');
 }
 
@@ -123,26 +131,29 @@ async function showWebsites() {
 }
 
 async function showList() {
-  if (tab !== 'cat') return showWebsites();
+  if (tab === 'web') return showWebsites();
+  const K = KINDS[tab], kind = tab;
   state.view = 'list';
-  $('catTitle').textContent = 'Catalogues';
+  $('catTitle').textContent = K.title;
   $('catBack').hidden = true; $('catTools').hidden = true; $('catOffline').hidden = true;
   const body = $('catBody');
   body.replaceChildren(el('p', { class: 'catnote', textContent: 'Loading…' }));
   await loadShared();
+  if (tab !== kind) return;
   let mine = [];
-  try { mine = (await local.all()).map(c => ({ id: c.id, title: c.title, group: 'On this device', local: true })); } catch (e) { /* ignore */ }
+  try { mine = (await local.all()).filter(c => (c.kind || 'cat') === kind).map(c => ({ id: c.id, title: c.title, group: 'On this device', local: true })); } catch (e) { /* ignore */ }
+  for (const c of [...shared, ...mine]) c.kind = kind;
   const q = state.query.trim().toLowerCase();
   const all = [...shared, ...mine].filter(c => !q || (c.title + ' ' + c.group).toLowerCase().includes(q));
   const groups = new Map();
-  for (const c of all) { const g = c.group || 'Catalogues'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
+  for (const c of all) { const g = c.group || K.title; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
 
-  const search = el('label', { class: 'searchfield' }, el('input', { type: 'search', placeholder: 'Search catalogues', value: state.query, 'aria-label': 'Search catalogues',
+  const search = el('label', { class: 'searchfield' }, el('input', { type: 'search', placeholder: `Search ${K.title.toLowerCase()}`, value: state.query, 'aria-label': `Search ${K.title.toLowerCase()}`,
     oninput: e => { state.query = e.target.value; clearTimeout(search.t); search.t = setTimeout(showList, 250); } }));
-  const add = el('label', { class: 'addrow' }, 'Add a catalogue PDF from Files',
+  const add = el('label', { class: 'addrow' }, `Add a ${K.noun} PDF from Files`,
     el('input', { type: 'file', accept: 'application/pdf,.pdf', multiple: true, onchange: async e => {
       const files = [...e.target.files]; e.target.value = '';
-      for (const f of files) await local.put({ id: 'local:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: f.name.replace(/\.pdf$/i, ''), blob: f, added: Date.now() });
+      for (const f of files) await local.put({ id: 'local:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: f.name.replace(/\.pdf$/i, ''), blob: f, kind, added: Date.now() });
       showList();
     } }));
   body.replaceChildren(search,
@@ -153,10 +164,10 @@ async function showList() {
           el('span', { class: 'catico', 'aria-hidden': 'true', textContent: 'PDF' }), el('span', { textContent: c.title })),
         c.local ? el('button', { type: 'button', class: 'catdel', textContent: 'Remove', 'aria-label': `Remove ${c.title}`, onclick: async () => {
           await local.del(c.id); showList(); } }) : null)))])
-      : [el('p', { class: 'catnote', textContent: q ? 'No catalogues match.' : 'No catalogues yet.' })]),
+      : [el('p', { class: 'catnote', textContent: q ? `No ${K.title.toLowerCase()} match.` : `No ${K.title.toLowerCase()} yet.` })]),
     el('h3', { class: 'grouphead', textContent: 'Add' }),
     el('div', { class: 'group' }, add),
-    el('p', { class: 'groupfoot', textContent: 'Catalogues you add here stay on this device.' }));
+    el('p', { class: 'groupfoot', textContent: `${K.title} you add here stay on this device.` }));
 }
 
 async function openCatalogue(c) {
@@ -326,6 +337,7 @@ async function find(q) {
 
 // ---------- wiring ----------
 $('catBtn').addEventListener('click', () => ($('catPanel').hidden || tab !== 'cat' ? open('cat') : close()));
+$('manBtn').addEventListener('click', () => ($('catPanel').hidden || tab !== 'man' ? open('man') : close()));
 $('webBtn').addEventListener('click', () => ($('catPanel').hidden || tab !== 'web' ? open('web') : close()));
 $('catClose').addEventListener('click', close);
 $('catBack').addEventListener('click', () => { state.doc?.destroy?.(); state.doc = null; renderToken++; showList(); });

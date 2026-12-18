@@ -1,5 +1,5 @@
 // Keeps the app working with no signal. Bump VERSION whenever any file changes.
-const VERSION = 'survey-v17';
+const VERSION = 'survey-v18';
 // Catalogues saved for offline use live in their own cache, kept across app updates.
 const CATS = 'catalogues-v1';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'forms.js', 'pdf.js', 'form-pdf.js', 'catalogues.js', 'websites.json', 'lib/pdfjs/pdf.min.mjs', 'lib/pdfjs/pdf.worker.min.mjs', 'logo.jpg', 'logo.png',
@@ -15,7 +15,7 @@ self.addEventListener('activate', e => {
 // Network first (so updates arrive when online), cache when offline.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  if (/\/catalogues\/[^/]+\.pdf$/i.test(new URL(e.request.url).pathname)) { e.respondWith(catalogue(e.request)); return; }
+  if (/\/(catalogues|manuals)\/[^/]+\.pdf$/i.test(new URL(e.request.url).pathname)) { e.respondWith(catalogue(e.request)); return; }
   // no-cache: always check GitHub for a newer file instead of using the browser's 10-minute copy.
   e.respondWith(fetch(e.request.url, { cache: 'no-cache' }).then(r => {
     if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); }
