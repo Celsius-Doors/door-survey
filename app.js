@@ -71,7 +71,7 @@ let current = null, saveTimer = null, filter = '';
 async function showList() {
   current = null;
   $('formView').hidden = true; $('listView').hidden = false;
-  $('back').hidden = true; $('exportBtn').hidden = true; $('saved').textContent = ''; $('formName').textContent = '';
+  $('back').hidden = true; $('exportBtn').hidden = true; $('saved').textContent = ''; $('formName').textContent = ''; $('logo').hidden = false;
   if (location.hash) history.replaceState(null, '', location.pathname);
   const all = (await store.all()).sort((a, b) => b.updated - a.updated);
   const counts = {};
@@ -167,13 +167,14 @@ async function openSurvey(id) {
   current = s;
   history.replaceState(null, '', '#s-' + id);
   $('listView').hidden = true; $('formView').hidden = false;
-  $('back').hidden = false; $('exportBtn').hidden = false; $('saved').textContent = '';
+  $('back').hidden = false; $('exportBtn').hidden = false; $('saved').textContent = ''; $('logo').hidden = true;
   renderForm();
   scrollTo(0, 0);
 }
 
 function changed() {
   current.updated = Date.now();
+  $('formSub').textContent = surveyName(current);
   $('saved').textContent = 'Saving…';
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 400);
@@ -191,19 +192,23 @@ async function save() {
   }
 }
 
-// field: [key, label, type, optionsName, wide, unit]
-function field([key, label, type, opts, wide, unit]) {
+// field: [key, label, type, optionsName, wide, unit] -> one row of a grouped list
+function field([key, label, type, opts, , unit]) {
   const val = getPath(current, key) ?? '';
   const id = 'f-' + key.replace('.', '-');
   const set = e => { setPath(current, key, e.target.value); changed(); };
-  let input;
-  if (type === 'choice') input = choice(key, OPTIONS[opts], val, label);
-  else if (type === 'textarea') input = el('textarea', { id, value: val, oninput: set });
-  else input = el('input', { id, type: type === 'number' ? 'text' : type, value: val,
-    inputMode: type === 'number' ? 'decimal' : 'text', oninput: set });
+  if (type === 'choice') {
+    return el('div', { class: 'frow stack', role: 'group', 'aria-label': label },
+      el('span', { textContent: label }), choice(key, OPTIONS[opts], val, label));
+  }
+  if (type === 'textarea') {
+    return el('label', { class: 'frow stack' }, el('span', { textContent: label }),
+      el('textarea', { id, value: val, placeholder: 'Add details', oninput: set }));
+  }
+  let input = el('input', { id, type: type === 'number' ? 'text' : type, value: val,
+    placeholder: type === 'date' ? '' : 'Enter', inputMode: type === 'number' ? 'decimal' : 'text', oninput: set });
   if (unit) input = el('div', { class: 'unit' }, input, el('em', { textContent: unit }));
-  if (type === 'choice') return el('div', { class: 'f' + (wide ? ' wide' : ''), role: 'group', 'aria-label': label }, el('span', { textContent: label }), input);
-  return el('label', { class: 'f' + (wide ? ' wide' : '') }, el('span', { textContent: label }), input);
+  return el('label', { class: 'frow' }, el('span', { textContent: label }), input);
 }
 
 function choice(key, opts, val, label) {
@@ -223,35 +228,37 @@ function choice(key, opts, val, label) {
   return wrap;
 }
 
+const MINUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-5 9h10v2H7z"/></svg>';
+const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 5h2v4h4v2h-4v4h-2v-4H7v-2h4z"/></svg>';
+const CAMERA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 7.5 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.5L15 4H9Zm3 4.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg>';
+const svgEl = (tag, cls, markup, props = {}) => { const e = el(tag, { class: cls, ...props }); e.innerHTML = markup; return e; };
+
 function partsSection(max) {
-  const box = el('div', { class: 'parts' });
+  const box = el('div', { class: 'group parts' });
   const draw = () => {
     current.parts ||= [];
+    const add = svgEl('button', 'addrow', PLUS, { type: 'button', disabled: current.parts.length >= max,
+      onclick: () => { current.parts.push({ qty: '', desc: '', notes: '' }); changed(); draw(); box.querySelectorAll('.prow input')[current.parts.length * 3 - 3]?.focus(); } });
+    add.append(current.parts.length >= max ? `The form has room for ${max} parts` : 'Add part');
     box.replaceChildren(
-      el('div', { class: 'prow phead' }, el('span', { textContent: 'Qty' }), el('span', { textContent: 'Description / part number' }), el('span', { class: 'pn', textContent: 'Notes' })),
+      el('div', { class: 'prow phead' }, el('span', { textContent: 'Qty' }), el('span', { textContent: 'Description / part no.' }), el('span', { class: 'pn', textContent: 'Notes' })),
       ...current.parts.map((p, i) => el('div', { class: 'prow' },
         el('input', { value: p.qty, placeholder: '1 No.', 'aria-label': `Part ${i + 1} quantity`, oninput: e => { p.qty = e.target.value; changed(); } }),
-        el('input', { value: p.desc, 'aria-label': `Part ${i + 1} description`, oninput: e => { p.desc = e.target.value; changed(); } }),
-        el('input', { class: 'pn', value: p.notes, 'aria-label': `Part ${i + 1} notes`, oninput: e => { p.notes = e.target.value; changed(); } }),
-        el('button', { type: 'button', textContent: '×', 'aria-label': `Remove part ${i + 1}`,
+        el('input', { value: p.desc, placeholder: 'Description', 'aria-label': `Part ${i + 1} description`, oninput: e => { p.desc = e.target.value; changed(); } }),
+        el('input', { class: 'pn', value: p.notes, placeholder: 'Notes', 'aria-label': `Part ${i + 1} notes`, oninput: e => { p.notes = e.target.value; changed(); } }),
+        svgEl('button', 'del', MINUS, { type: 'button', 'aria-label': `Remove part ${i + 1}`,
           onclick: () => { current.parts.splice(i, 1); changed(); draw(); } }))),
-      current.parts.length < max
-        ? el('div', {}, el('button', { type: 'button', class: 'plain', textContent: 'Add part',
-            onclick: () => { current.parts.push({ qty: '', desc: '', notes: '' }); changed(); draw(); box.querySelectorAll('.prow input')[current.parts.length * 3 - 3]?.focus(); } }))
-        : el('small', { textContent: `The form has room for ${max} parts.` }));
+      add);
   };
   draw();
   return box;
 }
 
 function diagramSection(form) {
-  const pic = el('div');
+  const pic = el('div', { class: 'diagram' });
   pic.innerHTML = diagramSvg(form.diagram); // fixed markup from forms.js, no user data
-  const meas = el('div', { class: 'meas' }, form.meas.map(([k, l]) => el('label', {},
-    el('span', { textContent: l }),
-    el('input', { id: 'f-' + k, type: 'text', inputMode: 'numeric', value: current[k] ?? '', oninput: e => { current[k] = e.target.value; changed(); } }),
-    el('em', { textContent: 'mm' }))));
-  return el('div', { class: 'diagram' }, pic, meas);
+  return el('div', { class: 'group' }, pic,
+    form.meas.map(([k, l]) => field([k, l, 'number', null, false, 'mm'])));
 }
 
 // Spec fields from the form definition, in the order they appear on paper.
@@ -313,7 +320,7 @@ function sketchSection() {
     el('button', { type: 'button', textContent: 'Undo', onclick: () => { current.sketch.pop(); changed(); paint(); } }),
     el('button', { type: 'button', textContent: 'Clear', onclick: async () => {
       if (await ask('Clear the sketch?', '', [['Cancel', false], ['Clear', true, 'danger']])) { current.sketch = []; changed(); paint(); } } }));
-  return el('div', { class: 'sketchwrap' }, tools, cv);
+  return el('div', { class: 'group' }, el('div', { class: 'sketchwrap' }, tools, cv));
 }
 
 // Resizes a photo to at most 1600px and re-encodes it as JPEG, so it fits in the PDF.
@@ -334,7 +341,7 @@ async function toJpeg(file) {
 }
 
 function photosSection() {
-  const box = el('div');
+  const box = el('div', { class: 'group' });
   const urls = [];
   const draw = () => {
     urls.splice(0).forEach(u => URL.revokeObjectURL(u));
@@ -349,20 +356,21 @@ function photosSection() {
       }
       changed(); draw();
     } });
-    box.replaceChildren(
-      el('label', { class: 'primary addphoto' }, 'Take or add photos', fileIn),
+    const add = svgEl('label', 'addrow addphoto', CAMERA);
+    add.append('Take or add photos', fileIn);
+    box.replaceChildren(add,
       el('div', { class: 'photos' }, current.photos.map((p, i) => {
-        const u = URL.createObjectURL(p.blob); urls.push(u);
+        const u = p.blob ? URL.createObjectURL(p.blob) : ''; if (u) urls.push(u);
         const move = d => { const j = i + d; if (j < 0 || j >= current.photos.length) return;
           [current.photos[i], current.photos[j]] = [current.photos[j], current.photos[i]]; changed(); draw(); };
         return el('div', { class: 'photo' },
           el('img', { src: u, alt: p.caption || `Photo ${i + 1}` }),
           el('input', { value: p.caption, placeholder: `Photo ${i + 1} caption`, 'aria-label': `Photo ${i + 1} caption`,
             oninput: e => { p.caption = e.target.value; changed(); } }),
-          el('div', { class: 'row' },
-            el('button', { type: 'button', textContent: '←', 'aria-label': 'Move earlier', onclick: () => move(-1) }),
-            el('button', { type: 'button', textContent: '→', 'aria-label': 'Move later', onclick: () => move(1) }),
-            el('button', { type: 'button', textContent: 'Remove', style: 'margin-left:auto', onclick: async () => {
+          el('div', { class: 'acts' },
+            el('button', { type: 'button', textContent: '‹', 'aria-label': 'Move earlier', onclick: () => move(-1) }),
+            el('button', { type: 'button', textContent: '›', 'aria-label': 'Move later', onclick: () => move(1) }),
+            el('button', { type: 'button', class: 'rm', textContent: 'Remove', onclick: async () => {
               if (await ask('Remove this photo?', '', [['Cancel', false], ['Remove', true, 'danger']])) {
                 current.photos.splice(i, 1); changed(); draw(); } } })));
       })));
@@ -371,22 +379,29 @@ function photosSection() {
   return box;
 }
 
+let headObs = null;
 function renderForm() {
   const form = FORMS[formOf(current)];
-  const grid = fields => el('div', { class: 'grid' }, fields.map(field));
+  const group = fields => el('div', { class: 'group' }, fields.map(field));
   const sections = [
-    ['Job details', grid(JOB_FIELDS)],
-    ['Notes', grid(NOTE_FIELDS)],
-    form.questions && ['Investigation', grid(form.questions.map(([k, q]) => [k, q, 'textarea', null, true]))],
-    ['Labour and access', grid(labourFields(form.access))],
+    ['Job details', group(JOB_FIELDS)],
+    ['Notes', group(NOTE_FIELDS)],
+    form.questions && ['Investigation', group(form.questions.map(([k, q]) => [k, q, 'textarea']))],
+    ['Labour and access', group(labourFields(form.access))],
     ['Parts', partsSection(form.parts)],
     form.diagram && ['Measurements', diagramSection(form)],
-    form.spec && ['Specification', grid(specFields(form))],
+    form.spec && ['Specification', group(specFields(form))],
     form.sketch && ['Sketch', sketchSection()],
     ['Site photos', photosSection()],
   ].filter(Boolean);
-  $('formName').textContent = form.name;
-  $('form').replaceChildren(...sections.map(([title, body]) => el('fieldset', {}, el('legend', { textContent: title }), body)));
+  $('formTitle').textContent = form.name;
+  $('formSub').textContent = surveyName(current);
+  $('form').replaceChildren(...sections.flatMap(([title, body]) => [el('h2', { class: 'grouphead', textContent: title }), body]));
+  // Show the form name in the bar once the large title scrolls away, like iPadOS.
+  headObs?.disconnect();
+  headObs = new IntersectionObserver(([e]) => { $('formName').textContent = e.isIntersecting ? '' : form.name; },
+    { rootMargin: '-60px 0px 0px 0px' });
+  headObs.observe($('formHead'));
 }
 
 // ---------- export ----------
@@ -398,11 +413,11 @@ function fileName(s) {
 async function exportPdf() {
   await save();
   const btn = $('exportBtn');
-  btn.disabled = true; btn.textContent = 'Making PDF…';
+  btn.disabled = true; btn.textContent = 'Making…';
   let blob;
   try { blob = await buildSurveyPdf(current); }
   catch (e) { console.error(e); await ask('PDF could not be made', String(e.message || e), [['OK', null]]); return; }
-  finally { btn.disabled = false; btn.textContent = 'Export PDF'; }
+  finally { btn.disabled = false; btn.textContent = 'Export'; }
 
   const file = new File([blob], fileName(current), { type: 'application/pdf' });
   const canShare = !!navigator.canShare?.({ files: [file] });
@@ -421,6 +436,25 @@ async function exportPdf() {
   }
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
+
+// ---------- appearance ----------
+const THEME_ICONS = {
+  auto: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>',
+  light: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>',
+  dark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></svg>',
+};
+function applyTheme(t) {
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  else { delete document.documentElement.dataset.theme; t = 'auto'; }
+  try { localStorage.setItem('theme', t); } catch (e) { /* ignore */ }
+  $('themeBtn').innerHTML = THEME_ICONS[t];
+  $('themeBtn').title = `Appearance: ${t === 'auto' ? 'automatic' : t}`;
+}
+$('themeBtn').addEventListener('click', async () => {
+  const t = await ask('Appearance', '', [['Automatic', 'auto'], ['Light', 'light'], ['Dark', 'dark'], ['Cancel', null, 'ghost']]);
+  if (t) applyTheme(t);
+});
+applyTheme(document.documentElement.dataset.theme || 'auto');
 
 // ---------- wiring ----------
 $('newBtn').addEventListener('click', newSurvey);

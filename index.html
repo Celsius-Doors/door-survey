@@ -13,14 +13,20 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="styles.css">
+<script>try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
 <header class="bar">
-  <button id="back" class="ghost" hidden aria-label="Back to surveys">‹ Surveys</button>
-  <img src="logo.jpg" alt="Celsius Doors" class="logo" id="logo">
-  <span id="formName" class="formname"></span>
-  <span id="saved" class="saved" aria-live="polite"></span>
-  <button id="exportBtn" class="primary" hidden>Export PDF</button>
+  <div class="lead">
+    <button id="back" class="navbtn back" hidden><svg viewBox="0 0 13 21" aria-hidden="true"><path d="M11 2 2.5 10.5 11 19"/></svg>Surveys</button>
+    <img src="logo.png" alt="Celsius Doors" class="logo" id="logo">
+  </div>
+  <div id="formName" class="formname" aria-hidden="true"></div>
+  <div class="trail">
+    <span id="saved" class="saved" aria-live="polite"></span>
+    <button id="exportBtn" class="navbtn bold" hidden>Export</button>
+    <button id="themeBtn" class="navbtn" aria-label="Appearance"></button>
+  </div>
 </header>
 
 <main id="listView">
@@ -37,6 +43,7 @@
 </main>
 
 <main id="formView" hidden>
+  <div class="largetitle" id="formHead"><h1><span id="formTitle"></span><span class="sub" id="formSub"></span></h1></div>
   <form id="form" autocomplete="off"></form>
 </main>
 
