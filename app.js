@@ -121,8 +121,8 @@ const FORM_ICONS = {
   roller: '<svg viewBox="0 0 24 24"><rect x="3" y="2.5" width="18" height="4.5" rx="1.2"/><path d="M5 7v14M19 7v14"/><path d="M5 9h14M5 11h14M5 13h14" stroke-width="1.3"/><path d="M5 15.2h14" stroke-width="2.6"/><path d="M11 15.2v1.6h2v-1.6" stroke-width="1.3"/><path d="M2.5 21h19"/></svg>',
   // Sectional overhead: four panels in the opening, windows in the top panel, tracks above.
   sectional: '<svg viewBox="0 0 24 24"><path d="M2.5 21V3.5h19V21"/><rect x="5" y="5.5" width="14" height="3.4" rx="0.5"/><rect x="5" y="9.9" width="14" height="3.4" rx="0.5"/><rect x="5" y="14.3" width="14" height="3.4" rx="0.5"/><rect x="5" y="18.7" width="14" height="2.3" rx="0.5"/><path d="M7.3 7.2h2M11 7.2h2M14.7 7.2h2" stroke-width="1.6"/></svg>',
-  // Top end barrel: endplates either side, barrel between, curtain hanging from it.
-  topend: '<svg viewBox="0 0 24 24"><rect x="2" y="2.5" width="4.5" height="9" rx="0.8"/><rect x="17.5" y="2.5" width="4.5" height="9" rx="0.8"/><circle cx="4.25" cy="7" r="0.6" fill="#fff"/><circle cx="19.75" cy="7" r="0.6" fill="#fff"/><rect x="6.5" y="4.4" width="11" height="5.2" rx="2.6"/><path d="M9 4.6v5M12 4.6v5M15 4.6v5" stroke-width="1.2"/><path d="M7.5 9.6V21M16.5 9.6V21M7.5 13.2h9M7.5 16.6h9M7.5 20h9"/></svg>',
+  // Top end conversion: direct drive motor (gearbox with hollow shaft, motor body, limit box, hand chain).
+  topend: '<svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="10.5" height="9.5" rx="1.2"/><circle cx="7.75" cy="11.75" r="2.4"/><circle cx="7.75" cy="11.75" r="0.7" fill="#fff"/><rect x="4.5" y="3.5" width="6.5" height="3.5" rx="0.6"/><rect x="13" y="8.2" width="7" height="7" rx="1.4"/><path d="M15.3 8.4v6.6M17.7 8.4v6.6" stroke-width="1.2"/><path d="M20 10h1.5v3.4H20"/><path d="M4.3 16.5v4.2a1.1 1.1 0 0 0 2.2 0v-4.2" stroke-width="1.4" stroke-dasharray="1.4 1"/></svg>',
   // General survey: sheet of paper with folded corner and a pen.
   general: '<svg viewBox="0 0 24 24"><path d="M14 2.5H5.5a1 1 0 0 0-1 1v17a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V12"/><path d="M7.5 7h6M7.5 10.5h5M7.5 14h3.5"/><path d="M19.6 3.4a1.6 1.6 0 0 1 2.3 2.3l-8.2 8.2-3.1.8.8-3.1z"/></svg>',
 };
@@ -462,7 +462,7 @@ applyTheme(document.documentElement.dataset.theme || 'auto');
 
 // ---------- report a problem ----------
 // The address is set in config.js.
-const APP_VERSION = 'v8';
+const APP_VERSION = 'v9';
 function bugLink() {
   const where = current ? `${FORMS[formOf(current)].name} form` : 'Surveys list';
   const body = ['What happened?', '', '', 'What were you trying to do?', '', '', '---',
