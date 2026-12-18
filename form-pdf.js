@@ -1,8 +1,10 @@
-// Draws a survey onto an A4 PDF laid out like the original
-// "New Roller Shutter Door Form", plus pages of site photos.
+// Draws a survey onto an A4 PDF laid out like the original Celsius Doors
+// form for its type, plus pages of site photos.
 'use strict';
 
 const GREY = '#A6A6A6', LINE = '#000000', FAINT = '#BFBFBF', GREEN = '#00E000';
+// The general survey's sketch area, in points. The on-screen sketch pad uses the same shape.
+const SKETCH_BOX = { x: 25, y: 466, w: 543, h: 334 };
 
 function fmtDate(iso) {
   if (!iso) return '';
@@ -12,6 +14,7 @@ function fmtDate(iso) {
 }
 
 async function buildSurveyPdf(s) {
+  const form = FORMS[formOf(s)];
   const pdf = new MiniPDF();
   let logo = null;
   try { logo = await loadJpeg('logo.jpg'); } catch (e) { /* draw without logo */ }
@@ -22,10 +25,9 @@ async function buildSurveyPdf(s) {
     pdf.text(txt, x + 3, y + h - 3, { size, bold: true, color: '#FFFFFF', maxW: w - 5 });
   };
   // White value cell, text centred.
-  const value = (txt, x, y, w, h = 11, size = 8, align = 'center') => {
+  const value = (txt, x, y, w, h = 11, size = 8) => {
     pdf.rect(x, y, w, h, { stroke: LINE, lw: 0.6 });
-    const tx = align === 'center' ? x + w / 2 : x + 3;
-    pdf.text(txt, tx, y + h - 2.8, { size, align, maxW: w - 5 });
+    pdf.text(txt, x + w / 2, y + h - 2.8, { size, align: 'center', maxW: w - 5 });
   };
 
   // ----- Header -----
@@ -33,7 +35,7 @@ async function buildSurveyPdf(s) {
   label('', 252, 18, 209, 22);
   pdf.text('SURVEY COMPLETED BY', 356, 34, { size: 12, color: '#FFFFFF', align: 'center' });
   value(s.completedBy, 461, 18, 107, 22, 11);
-  value('NEW ROLLER SHUTTER DOOR FORM', 252, 48, 316, 22, 11);
+  value(form.pdfTitle, 252, 48, 316, 22, 11);
 
   // ----- Job details -----
   label('DATE', 25, 82, 57); value(fmtDate(s.date), 82, 82, 134);
@@ -44,8 +46,7 @@ async function buildSurveyPdf(s) {
   label("RESP. REQ'D", 252, 125, 72);
   const resp = [['NEXT DAY', 'Next day', 324, 75], ['2 / 3 DAYS', '2 / 3 days', 399, 71], ['3 DAYS +', '3 days +', 470, 98]];
   for (const [txt, val, x, w] of resp) {
-    const on = s.resp === val;
-    pdf.rect(x, 125, w, 11, { fill: on ? GREEN : null, stroke: LINE, lw: 0.6 });
+    pdf.rect(x, 125, w, 11, { fill: s.resp === val ? GREEN : null, stroke: LINE, lw: 0.6 });
     pdf.text(txt, x + w / 2, 133.2, { size: 6.5, align: 'center' });
   }
 
@@ -59,73 +60,113 @@ async function buildSurveyPdf(s) {
     pdf.text(s.notes?.[i], 46, y + 8.5, { size: 8, maxW: 518 });
   }
   pdf.line(42, 157, 42, 190, { lw: 0.6 });
+  let y = 200;
+
+  // ----- Questions (general survey) -----
+  if (form.questions) {
+    y = 190;
+    for (const [key, q] of form.questions) {
+      pdf.rect(25, y, 543, 22, { stroke: LINE });
+      pdf.text(q, 28, y + 8, { size: 6.5 });
+      pdf.line(25, y + 11, 568, y + 11, { color: FAINT, lw: 0.4 });
+      pdf.text(s[key], 28, y + 19.5, { size: 8, maxW: 537 });
+      y += 22;
+    }
+    y += 10;
+  }
 
   // ----- Engineers / access -----
+  const access = form.access === 'Access required' ? 'Access Required' : "Access Equip. Req'd";
   const grid = [
-    [['No. of Engineers', s.engineers], ['Access Equip. Req\'d', s.access], ['Max Working Height', s.maxHeight]],
+    [['No. of Engineers', s.engineers], [access, s.access], ['Max Working Height', s.maxHeight]],
     [['Est. Site Hours', s.siteHours], ['Est. Total Travel Hours', s.travelHours], ['Induction Needed', s.induction]],
-    [['Del. Charges Apply', s.delCharges], ['Hours of Work', s.hours], ['Add. Survey Visit Req\'d', s.addSurvey]],
+    [['Del. Charges Apply', s.delCharges], ['Hours of Work', s.hours], ["Add. Survey Visit Req'd", s.addSurvey]],
   ];
   const cols = [[25, 72, 97, 73], [170, 97, 267, 102], [369, 92, 461, 107]];
   grid.forEach((row, r) => row.forEach(([l, v], c) => {
-    const [lx, lw, vx, vw] = cols[c], y = 200 + r * 11;
-    label(l, lx, y, lw); value(v, vx, y, vw);
+    const [lx, lw, vx, vw] = cols[c];
+    label(l, lx, y + r * 11, lw); value(v, vx, y + r * 11, vw);
   }));
+  y += 43;
 
   // ----- Parts -----
-  const pr = 10.5, rows = 13;
-  label('Qty', 25, 243, 42); label('Description / Part Number', 67, 243, 379); label('Notes', 446, 243, 122);
-  pdf.rect(25, 254, 543, pr * rows, { stroke: LINE });
+  const pr = 10.5, rows = form.parts;
+  label('Qty', 25, y, 42); label('Description / Part Number', 67, y, 379); label('Notes', 446, y, 122);
+  y += 11;
+  pdf.rect(25, y, 543, pr * rows, { stroke: LINE });
   for (let i = 0; i < rows; i++) {
-    const y = 254 + i * pr, p = s.parts?.[i] || {};
-    if (i) pdf.line(25, y, 568, y, { color: FAINT, lw: 0.4 });
-    pdf.text(p.qty, 28, y + 8, { size: 8, maxW: 37 });
-    pdf.text(p.desc, 70, y + 8, { size: 8, maxW: 372 });
-    pdf.text(p.notes, 449, y + 8, { size: 8, maxW: 116 });
+    const ry = y + i * pr, p = s.parts?.[i] || {};
+    if (i) pdf.line(25, ry, 568, ry, { color: FAINT, lw: 0.4 });
+    pdf.text(p.qty, 28, ry + 8, { size: 8, maxW: 37 });
+    pdf.text(p.desc, 70, ry + 8, { size: 8, maxW: 372 });
+    pdf.text(p.notes, 449, ry + 8, { size: 8, maxW: 116 });
   }
-  pdf.line(67, 254, 67, 254 + pr * rows); pdf.line(446, 254, 446, 254 + pr * rows);
+  pdf.line(67, y, 67, y + pr * rows); pdf.line(446, y, 446, y + pr * rows);
 
-  // ----- Diagram + measurements -----
-  pdf.rect(55, 400, 513, 134, { stroke: LINE });
-  drawDiagram(pdf, 100, 410);
-  const meas = [['SOW', s.sow], ['SOH', s.soh], ['Max A', s.maxA], ['Max B', s.maxB], ['Max C', s.maxC]];
-  meas.forEach(([l, v], i) => {
-    const y = 413 + i * 23;
-    pdf.text(`${l}  =`, 465, y + 9, { size: 8, align: 'right' });
-    value(v, 472, y, 45, 12, 8);
-    pdf.text('mm', 521, y + 11, { size: 6 });
+  if (form.sketch) drawSketch(pdf, s.sketch);
+  if (form.diagram) drawLowerHalf(pdf, s, form, label, value);
+  await drawPhotos(pdf, s, logo);
+  return pdf.output();
+}
+
+// Diagram, measurements, specification and notes (roller, sectional, top end).
+function drawLowerHalf(pdf, s, form, label, value) {
+  pdf.rect(55, 400, 513, 140, { stroke: LINE });
+  const d = DIAGRAMS[form.diagram];
+  const k = Math.min(1, 340 / d.w, 120 / d.h);
+  drawDiagramPdf(pdf, d, 60 + (340 - d.w * k) / 2, 410 + (120 - d.h * k) / 2, k);
+  const step = form.meas.length > 5 ? 21 : 23;
+  form.meas.forEach(([key, l], i) => {
+    const my = 410 + i * step;
+    pdf.text(`${l}  =`, 465, my + 9, { size: 8, align: 'right' });
+    value(s[key], 472, my, 45, 12, 8);
+    pdf.text('mm', 521, my + 11, { size: 6 });
   });
 
-  // ----- Specification -----
-  const left = [
-    ['Finished Colour of Door', s.colour], ['Canopy / Fascia / Motor C', s.canopy], ['Fixing Material', s.fixing],
-    ['Tube or Direct Drive Motor', s.drive], ["Req'd Handing of Motor", s.handMotor], ["Req'd Handing of Controls", s.handControls],
-    ['1ph or 3ph configuration', s.phase], ['CDL or Client for Power', s.power],
-  ];
-  left.forEach(([l, v], i) => {
-    const y = 560 + i * 19.5;
-    pdf.text(`${i + 1}.`, 122, y + 8.5, { size: 8.5 });
-    pdf.text(l, 137, y + 8, { size: 6.3, maxW: 63 });
-    value(v, 202, y, 86, 12, 8);
+  form.spec.left.forEach(([key, l, , unit], i) => {
+    const sy = 560 + i * 19.5;
+    pdf.text(`${i + 1}.`, 122, sy + 8.5, { size: 8.5 });
+    pdf.text(l, 137, sy + 8, { size: 6.3, maxW: 63 });
+    value(s[key], 202, sy, unit ? 78 : 86, 12, 8);
+    if (unit) pdf.text(unit, 283, sy + 11, { size: 6 });
   });
-  const right = [
-    [0, 'Detail of Operation', s.operation, 2], [2, 'Fire Rating', s.fire, 1], [3, 'Vision panels / Frames', s.vision, 1],
-    [4, 'Additional Steelwork', s.steelwork, 2], [6, 'Additional Door Parts', s.doorParts, 2],
-  ];
-  for (const [row, l, v, span] of right) {
-    const y = 560 + row * 19.5, h = span === 2 ? 31.5 : 12;
-    pdf.text(l, 343, y + 8, { size: 6.3, maxW: 120 });
-    pdf.rect(469, y, 91, h, { stroke: LINE, lw: 0.6 });
-    const lines = pdf.wrap(v, 7.5, 86).slice(0, span === 2 ? 3 : 1);
-    lines.forEach((t, j) => pdf.text(t, 514.5, y + 9 + j * 9, { size: lines.length > 1 ? 7.5 : 8, align: 'center', maxW: 87 }));
+  for (const [row, key, l, , span] of form.spec.right) {
+    const sy = 560 + row * 19.5, h = span === 2 ? 31.5 : 12;
+    pdf.text(l, 343, sy + 8, { size: 6.3, maxW: 120 });
+    pdf.rect(469, sy, 91, h, { stroke: LINE, lw: 0.6 });
+    const lines = pdf.wrap(s[key], 7.5, 86).slice(0, span === 2 ? 3 : 1);
+    lines.forEach((t, j) => pdf.text(t, 514.5, sy + 9 + j * 9, { size: lines.length > 1 ? 7.5 : 8, align: 'center', maxW: 87 }));
   }
 
-  // ----- Final notes -----
   pdf.rect(78, 744, 486, 48, { stroke: LINE });
   label('Notes', 78, 744, 45);
   pdf.wrap(s.finalNotes, 7.5, 478).slice(0, 3).forEach((t, j) => pdf.text(t, 82, 764 + j * 9.5, { size: 7.5, maxW: 478 }));
+}
 
-  // ----- Photos: two per page -----
+function drawDiagramPdf(pdf, d, ox, oy, k) {
+  const st = { heavy: { lw: 1.5 }, thin: { lw: 0.8 }, dash: { dash: [2, 2], lw: 0.5 } };
+  for (const [x1, y1, x2, y2, style] of d.lines) pdf.line(ox + x1 * k, oy + y1 * k, ox + x2 * k, oy + y2 * k, st[style]);
+  for (const [t, x, y, w, h, vert] of d.tags) {
+    pdf.rect(ox + x * k, oy + y * k, w * k, h * k, { fill: '#FFFFFF', stroke: LINE, lw: 0.5 });
+    if (vert) [...t].forEach((c, i) => pdf.text(c, ox + (x + w / 2) * k, oy + (y + 9 + i * 7.5) * k, { size: 6, align: 'center' }));
+    else pdf.text(t, ox + (x + w / 2) * k, oy + (y + h - 2.6) * k, { size: 6.5, align: 'center' });
+  }
+}
+
+// Squared sketch area with the freehand drawing on top.
+function drawSketch(pdf, strokes) {
+  const b = SKETCH_BOX, sq = b.w / 38;
+  for (let x = b.x + sq; x < b.x + b.w - 1; x += sq) pdf.line(x, b.y, x, b.y + b.h, { color: '#D9D9D9', lw: 0.3 });
+  for (let y = b.y + sq; y < b.y + b.h - 1; y += sq) pdf.line(b.x, y, b.x + b.w, y, { color: '#D9D9D9', lw: 0.3 });
+  pdf.rect(b.x, b.y, b.w, b.h, { stroke: LINE });
+  for (const st of strokes || []) {
+    pdf.path(st.pts.map(([x, y]) => [b.x + x * b.w, b.y + y * b.h]),
+      { color: st.color || '#000000', lw: (st.size || 0.004) * b.w });
+  }
+}
+
+// Photos: two per page after the form.
+async function drawPhotos(pdf, s, logo) {
   const photos = s.photos || [];
   for (let i = 0; i < photos.length; i += 2) {
     pdf.addPage();
@@ -135,39 +176,31 @@ async function buildSurveyPdf(s) {
     pdf.line(27, 50, 568, 50, { lw: 0.6 });
     for (let k = 0; k < 2 && i + k < photos.length; k++) {
       const p = photos[i + k], top = 62 + k * 385;
+      let left = 27;
       try {
         const img = await loadJpeg(p.blob);
         const r = pdf.image(img, 27, top, 541, 345);
         pdf.rect(r.x, r.y, r.w, r.h, { stroke: FAINT, lw: 0.5 });
+        left = r.x;
       } catch (e) {
         pdf.rect(27, top, 541, 345, { stroke: FAINT });
         pdf.text('Photo could not be added', 297, top + 175, { align: 'center', color: '#808080' });
       }
-      pdf.text(`Photo ${i + k + 1}${p.caption ? ': ' + p.caption : ''}`, 27, top + 360, { size: 9, maxW: 541 });
+      pdf.text(`Photo ${i + k + 1}${p.caption ? ': ' + p.caption : ''}`, left, top + 360, { size: 9, maxW: 541 });
     }
   }
-  return pdf.output();
 }
 
-// The roller shutter elevation from the original form, with the A/B/C/SOW/SOH tags.
-function drawDiagram(pdf, ox, oy) {
-  const L = (x1, y1, x2, y2, o) => pdf.line(ox + x1, oy + y1, ox + x2, oy + y2, o);
-  const dash = { dash: [2, 2], lw: 0.5 };
-  const tag = (t, x, y, w = 12, h = 10) => {
-    pdf.rect(ox + x, oy + y, w, h, { fill: '#FFFFFF', stroke: LINE, lw: 0.5 });
-    pdf.text(t, ox + x + w / 2, oy + y + h - 2.6, { size: 6.5, align: 'center' });
-  };
-  // Opening (heavy) and ground.
-  L(57, 116, 57, 22, { lw: 1.5 }); L(57, 22, 213, 22, { lw: 1.5 }); L(213, 22, 213, 116, { lw: 1.5 });
-  L(10, 116, 260, 116, { lw: 0.8 });
-  // Side room (A, C) and headroom (B) guides.
-  L(37, 22, 37, 116, dash); L(233, 22, 233, 116, dash); L(10, 2, 233, 2, dash); L(57, 2, 57, 22, dash);
-  L(37, 60, 57, 60, dash); L(213, 60, 233, 60, dash);
-  // SOW and SOH dimension lines.
-  L(57, 108, 213, 108, dash); L(165, 22, 165, 116, dash);
-  tag('B', 66, 0); tag('A', 9, 55); tag('C', 238, 55);
-  tag('SOW', 118, 103, 22);
-  // Vertical SOH tag.
-  pdf.rect(ox + 159, oy + 50, 12, 28, { fill: '#FFFFFF', stroke: LINE, lw: 0.5 });
-  ['S', 'O', 'H'].forEach((c, i) => pdf.text(c, ox + 165, oy + 59 + i * 7.5, { size: 6, align: 'center' }));
+// Same diagram as SVG markup for the screen (fixed data only, no user text).
+function diagramSvg(name) {
+  const d = DIAGRAMS[name];
+  const st = { heavy: 'stroke-width="3"', thin: 'stroke-width="1.5"', dash: 'stroke-width="1" stroke-dasharray="3 3"' };
+  const lines = d.lines.map(([a, b, c, e, s]) => `<path d="M${a} ${b}L${c} ${e}" ${st[s]}/>`).join('');
+  const boxes = d.tags.map(([, x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('');
+  const texts = d.tags.map(([t, x, y, w, h, v]) => v
+    ? [...t].map((c, i) => `<text x="${x + w / 2}" y="${y + 9 + i * 8}">${c}</text>`).join('')
+    : `<text x="${x + w / 2}" y="${y + h - 2.5}">${t}</text>`).join('');
+  return `<svg viewBox="-2 -2 ${d.w + 4} ${d.h + 4}" role="img" aria-label="Door diagram showing where each measurement is taken" fill="none" stroke="currentColor">` +
+    lines + `<g fill="var(--card)" stroke-width="1">${boxes}</g>` +
+    `<g fill="currentColor" stroke="none" font-size="8" text-anchor="middle">${texts}</g></svg>`;
 }

@@ -1,76 +1,6 @@
 'use strict';
 {
-// ======================================================================
-// Tap-to-choose lists. Edit these to change the options shown in the app.
-// Every list also has an "Other" box for anything not listed.
-// ======================================================================
-const OPTIONS = {
-  resp: ['Next day', '2 / 3 days', '3 days +'],
-  access: ['Steps', 'Ladders', 'Podium', 'Scaffold tower', 'Scissor lift', 'MEWP / cherry picker', 'None'],
-  yesNoNA: ['Yes', 'No', 'N/A'],
-  hours: ['M-F 8-5', 'Evenings', 'Weekends', 'Out of hours'],
-  colour: ['Black RAL 9005', 'Traffic white RAL 9016', 'Pure white RAL 9010', 'Anthracite grey RAL 7016',
-    'Light grey RAL 7035', 'Silver RAL 9006', 'Brown RAL 8014', 'Green RAL 6005', 'Blue RAL 5010', 'Galvanised / mill finish'],
-  canopy: ['Canopy', 'Fascia', 'Motor cover', 'None'],
-  fixing: ['Brick', 'Block', 'Concrete', 'Steel', 'Timber', 'Cladding', 'Stone'],
-  drive: ['Tube motor', 'Direct drive', 'N/A'],
-  handing: ['Left', 'Right', 'N/A'],
-  phase: ['1ph', '3ph', 'N/A'],
-  power: ['CDL', 'Client', 'N/A'],
-  operation: ['Manual', 'Electric', 'Electric + remote', 'Electric + key switch'],
-  fire: ['N/A', '1 hour', '2 hours', '4 hours'],
-  vision: ['N/A', 'Vision panels', 'Frames'],
-};
-
-// Form layout: [section title, [[key, label, type, options?, wide?], ...]]
-const SECTIONS = [
-  ['Job details', [
-    ['client', 'Client', 'text'],
-    ['contact', 'Contact', 'text'],
-    ['reference', 'Reference', 'text'],
-    ['site', 'Site address', 'text', null, true],
-    ['completedBy', 'Survey completed by', 'text'],
-    ['date', 'Date', 'date'],
-    ['resp', "Response required", 'choice', 'resp'],
-  ]],
-  ['Notes', [
-    ['notes.0', 'Note 1', 'text', null, true],
-    ['notes.1', 'Note 2', 'text', null, true],
-    ['notes.2', 'Note 3', 'text', null, true],
-  ]],
-  ['Labour and access', [
-    ['engineers', 'No. of engineers', 'number'],
-    ['siteHours', 'Est. site hours', 'number'],
-    ['travelHours', 'Est. total travel hours', 'number'],
-    ['maxHeight', 'Max working height', 'text'],
-    ['access', "Access equipment required", 'choice', 'access', true],
-    ['hours', 'Hours of work', 'choice', 'hours', true],
-    ['delCharges', 'Delivery charges apply', 'choice', 'yesNoNA'],
-    ['induction', 'Induction needed', 'choice', 'yesNoNA'],
-    ['addSurvey', "Additional survey visit required", 'choice', 'yesNoNA'],
-  ]],
-  ['Parts', 'parts'],
-  ['Measurements', 'diagram'],
-  ['Specification', [
-    ['colour', '1. Finished colour of door', 'choice', 'colour', true],
-    ['canopy', '2. Canopy / fascia / motor cover', 'choice', 'canopy', true],
-    ['fixing', '3. Fixing material', 'choice', 'fixing', true],
-    ['drive', '4. Tube or direct drive motor', 'choice', 'drive'],
-    ['handMotor', "5. Required handing of motor", 'choice', 'handing'],
-    ['handControls', "6. Required handing of controls", 'choice', 'handing'],
-    ['phase', '7. 1ph or 3ph configuration', 'choice', 'phase'],
-    ['power', '8. CDL or client for power', 'choice', 'power'],
-    ['operation', 'Detail of operation', 'choice', 'operation', true],
-    ['fire', 'Fire rating', 'choice', 'fire'],
-    ['vision', 'Vision panels / frames', 'choice', 'vision'],
-    ['steelwork', 'Additional steelwork', 'textarea', null, true],
-    ['doorParts', 'Additional door parts', 'textarea', null, true],
-    ['finalNotes', 'Notes', 'textarea', null, true],
-  ]],
-  ['Site photos', 'photos'],
-];
-const MEAS = [['sow', 'SOW'], ['soh', 'SOH'], ['maxA', 'Max A'], ['maxB', 'Max B'], ['maxC', 'Max C']];
-const MAX_PARTS = 13;
+// Form definitions and option lists live in forms.js.
 
 // ---------- small helpers ----------
 const $ = id => document.getElementById(id);
@@ -104,7 +34,6 @@ function db() {
 }
 async function tx(mode, fn) {
   const d = await db();
-  if (!d) return fn(null);
   return new Promise((res, rej) => {
     const t = d.transaction('surveys', mode), s = t.objectStore('surveys');
     const r = fn(s);
@@ -126,31 +55,42 @@ function ask(title, text, buttons) {
     const d = $('dlg');
     $('dlgTitle').textContent = title;
     $('dlgText').textContent = text;
+    $('dlgText').hidden = !text;
     $('dlgBtns').replaceChildren(...buttons.map(([label, val, cls]) =>
       el('button', { type: 'button', class: cls || 'plain', textContent: label, onclick: () => { d.close(); res(val); } })));
     d.onclose = () => res(null);
     d.showModal();
   });
 }
+const pickForm = (title, text) => ask(title, text,
+  [...FORM_ORDER.map(f => [FORMS[f].name, f, 'plain pick']), ['Cancel', null, 'ghost']]);
 
 // ---------- list view ----------
-let current = null, saveTimer = null;
+let current = null, saveTimer = null, filter = '';
 
 async function showList() {
   current = null;
   $('formView').hidden = true; $('listView').hidden = false;
-  $('back').hidden = true; $('exportBtn').hidden = true; $('saved').textContent = '';
-  location.hash = '';
+  $('back').hidden = true; $('exportBtn').hidden = true; $('saved').textContent = ''; $('formName').textContent = '';
+  if (location.hash) history.replaceState(null, '', location.pathname);
   const all = (await store.all()).sort((a, b) => b.updated - a.updated);
+  const counts = {};
+  for (const s of all) counts[formOf(s)] = (counts[formOf(s)] || 0) + 1;
+  $('filters').replaceChildren(...['', ...FORM_ORDER].map(f => el('button', {
+    type: 'button', 'aria-pressed': String(filter === f),
+    textContent: f ? `${FORMS[f].name} (${counts[f] || 0})` : `All (${all.length})`,
+    onclick: () => { filter = f; showList(); } })));
   const q = $('search').value.trim().toLowerCase();
-  const shown = all.filter(s => !q || [s.client, s.site, s.reference, s.contact].join(' ').toLowerCase().includes(q));
+  const shown = all.filter(s => (!filter || formOf(s) === filter) &&
+    (!q || [s.client, s.site, s.reference, s.contact].join(' ').toLowerCase().includes(q)));
   const list = $('list');
   if (!shown.length) {
-    list.replaceChildren(el('p', { class: 'empty', textContent: all.length ? 'No surveys match your search.' : 'No surveys yet. Tap New survey to start one.' }));
+    list.replaceChildren(el('p', { class: 'empty', textContent: all.length ? 'No surveys match.' : 'No surveys yet. Tap New survey to start one.' }));
     return;
   }
   list.replaceChildren(...shown.map(s => el('div', { class: 'item' },
     el('button', { class: 'open', onclick: () => openSurvey(s.id) },
+      el('span', { class: 'badge f-' + formOf(s), textContent: FORMS[formOf(s)].name }),
       el('b', { textContent: s.client || 'Untitled survey' }),
       el('small', { textContent: [s.reference, s.site, fmtDate(s.date), s.photos?.length ? `${s.photos.length} photo${s.photos.length > 1 ? 's' : ''}` : ''].filter(Boolean).join('  ·  ') })),
     el('div', { class: 'acts' },
@@ -158,18 +98,30 @@ async function showList() {
       el('button', { textContent: 'Delete', onclick: () => remove(s) })))));
 }
 
-function blank() {
+function blank(form) {
   let last = '';
   try { last = localStorage.getItem('completedBy') || ''; } catch (e) { /* ignore */ }
-  return { id: uid(), created: Date.now(), updated: Date.now(), date: today(), completedBy: last,
+  return { id: uid(), form, created: Date.now(), updated: Date.now(), date: today(), completedBy: last,
     notes: ['', '', ''], parts: [{ qty: '', desc: '', notes: '' }], photos: [] };
 }
 
-async function newSurvey() { const s = blank(); await store.put(s); openSurvey(s.id); }
+async function newSurvey() {
+  const form = await pickForm('Which form?', '');
+  if (!form) return;
+  const s = blank(form); await store.put(s); openSurvey(s.id);
+}
 
 async function duplicate(s) {
-  const c = structuredClone(s);
-  Object.assign(c, { id: uid(), created: Date.now(), updated: Date.now(), date: today(), photos: [] });
+  const form = await pickForm('Copy into which form?',
+    'The same form copies everything except photos. A different form copies the job details, notes and labour.');
+  if (!form) return;
+  let c;
+  if (form === formOf(s)) c = structuredClone({ ...s, photos: [] });
+  else {
+    c = blank(form);
+    for (const k of SHARED_KEYS) if (s[k] !== undefined) c[k] = structuredClone(s[k]);
+  }
+  Object.assign(c, { id: uid(), form, created: Date.now(), updated: Date.now(), date: today(), photos: [] });
   await store.put(c);
   openSurvey(c.id);
 }
@@ -185,7 +137,7 @@ async function openSurvey(id) {
   const s = await store.get(id);
   if (!s) return showList();
   current = s;
-  location.hash = 's-' + id;
+  history.replaceState(null, '', '#s-' + id);
   $('listView').hidden = true; $('formView').hidden = false;
   $('back').hidden = false; $('exportBtn').hidden = false; $('saved').textContent = '';
   renderForm();
@@ -211,15 +163,17 @@ async function save() {
   }
 }
 
-function field([key, label, type, opts, wide]) {
+// field: [key, label, type, optionsName, wide, unit]
+function field([key, label, type, opts, wide, unit]) {
   const val = getPath(current, key) ?? '';
   const id = 'f-' + key.replace('.', '-');
+  const set = e => { setPath(current, key, e.target.value); changed(); };
   let input;
   if (type === 'choice') input = choice(key, OPTIONS[opts], val, label);
-  else if (type === 'textarea') input = el('textarea', { id, value: val, oninput: e => { setPath(current, key, e.target.value); changed(); } });
+  else if (type === 'textarea') input = el('textarea', { id, value: val, oninput: set });
   else input = el('input', { id, type: type === 'number' ? 'text' : type, value: val,
-    inputMode: type === 'number' ? 'decimal' : 'text',
-    oninput: e => { setPath(current, key, e.target.value); changed(); } });
+    inputMode: type === 'number' ? 'decimal' : 'text', oninput: set });
+  if (unit) input = el('div', { class: 'unit' }, input, el('em', { textContent: unit }));
   if (type === 'choice') return el('div', { class: 'f' + (wide ? ' wide' : ''), role: 'group', 'aria-label': label }, el('span', { textContent: label }), input);
   return el('label', { class: 'f' + (wide ? ' wide' : '') }, el('span', { textContent: label }), input);
 }
@@ -241,7 +195,7 @@ function choice(key, opts, val, label) {
   return wrap;
 }
 
-function partsSection() {
+function partsSection(max) {
   const box = el('div', { class: 'parts' });
   const draw = () => {
     current.parts ||= [];
@@ -253,27 +207,85 @@ function partsSection() {
         el('input', { class: 'pn', value: p.notes, 'aria-label': `Part ${i + 1} notes`, oninput: e => { p.notes = e.target.value; changed(); } }),
         el('button', { type: 'button', textContent: '×', 'aria-label': `Remove part ${i + 1}`,
           onclick: () => { current.parts.splice(i, 1); changed(); draw(); } }))),
-      current.parts.length < MAX_PARTS
+      current.parts.length < max
         ? el('div', {}, el('button', { type: 'button', class: 'plain', textContent: 'Add part',
             onclick: () => { current.parts.push({ qty: '', desc: '', notes: '' }); changed(); draw(); box.querySelectorAll('.prow input')[current.parts.length * 3 - 3]?.focus(); } }))
-        : el('small', { textContent: `The form has room for ${MAX_PARTS} parts.` }));
+        : el('small', { textContent: `The form has room for ${max} parts.` }));
   };
   draw();
   return box;
 }
 
-function diagramSection() {
-  const svg = `<svg viewBox="0 0 270 125" role="img" aria-label="Door opening with A, B, C, SOW and SOH measurements" fill="none" stroke="currentColor">
-    <g stroke-width="3"><path d="M57 116V22H213V116"/></g><path d="M10 116H260" stroke-width="1.5"/>
-    <g stroke-dasharray="3 3" stroke-width="1"><path d="M37 22V116M233 22V116M10 2H233M57 2V22M37 60H57M213 60H233M57 108H213M165 22V116"/></g>
-    <g fill="var(--card)" stroke-width="1"><rect x="66" y="0" width="14" height="11"/><rect x="9" y="55" width="14" height="11"/><rect x="238" y="55" width="14" height="11"/><rect x="116" y="102" width="26" height="11"/><rect x="158" y="48" width="14" height="30"/></g>
-    <g fill="currentColor" stroke="none" font-size="8" text-anchor="middle" font-family="inherit"><text x="73" y="8.5">B</text><text x="16" y="63.5">A</text><text x="245" y="63.5">C</text><text x="129" y="110.5">SOW</text><text x="165" y="58">S</text><text x="165" y="66">O</text><text x="165" y="74">H</text></g></svg>`;
-  const pic = el('div'); pic.innerHTML = svg; // fixed markup, no user data
-  const meas = el('div', { class: 'meas' }, MEAS.map(([k, l]) => el('label', {},
+function diagramSection(form) {
+  const pic = el('div');
+  pic.innerHTML = diagramSvg(form.diagram); // fixed markup from forms.js, no user data
+  const meas = el('div', { class: 'meas' }, form.meas.map(([k, l]) => el('label', {},
     el('span', { textContent: l }),
     el('input', { id: 'f-' + k, type: 'text', inputMode: 'numeric', value: current[k] ?? '', oninput: e => { current[k] = e.target.value; changed(); } }),
     el('em', { textContent: 'mm' }))));
   return el('div', { class: 'diagram' }, pic, meas);
+}
+
+// Spec fields from the form definition, in the order they appear on paper.
+function specFields(form) {
+  const left = form.spec.left.map(([key, l, opts, unit], i) =>
+    [key, `${i + 1}. ${l}`, opts ? 'choice' : unit ? 'number' : 'text', opts, !!opts && OPTIONS[opts].length > 3, unit]);
+  const right = form.spec.right.map(([, key, l, opts]) => [key, l, opts ? 'choice' : 'textarea', opts, true]);
+  return [...left, ...right, ['finalNotes', 'Notes', 'textarea', null, true]];
+}
+
+// Freehand sketch pad (finger or Apple Pencil). Strokes are stored as points from 0 to 1.
+function sketchSection() {
+  const ratio = SKETCH_BOX.h / SKETCH_BOX.w;
+  const cv = el('canvas', { class: 'sketch', 'aria-label': 'Sketch area' });
+  let color = '#000000', size = 0.004, drawing = null;
+  current.sketch ||= [];
+  const paint = () => {
+    const w = cv.clientWidth, h = w * ratio, dpr = devicePixelRatio || 1;
+    if (!w) return;
+    cv.width = w * dpr; cv.height = h * dpr; cv.style.height = h + 'px';
+    const c = cv.getContext('2d');
+    c.scale(dpr, dpr);
+    c.fillStyle = '#fff'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#e2e2e2'; c.lineWidth = 1;
+    const sq = w / 38;
+    c.beginPath();
+    for (let x = sq; x < w; x += sq) { c.moveTo(x, 0); c.lineTo(x, h); }
+    for (let y = sq; y < h; y += sq) { c.moveTo(0, y); c.lineTo(w, y); }
+    c.stroke();
+    c.lineCap = c.lineJoin = 'round';
+    for (const st of current.sketch) {
+      c.strokeStyle = st.color; c.lineWidth = st.size * w;
+      c.beginPath();
+      st.pts.forEach(([x, y], i) => i ? c.lineTo(x * w, y * h) : c.moveTo(x * w, y * h));
+      if (st.pts.length === 1) c.lineTo(st.pts[0][0] * w + 0.1, st.pts[0][1] * h);
+      c.stroke();
+    }
+  };
+  const pt = e => { const r = cv.getBoundingClientRect(); return [+((e.clientX - r.left) / r.width).toFixed(4), +((e.clientY - r.top) / r.height).toFixed(4)]; };
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    drawing = { color, size, pts: [pt(e)] }; current.sketch.push(drawing); paint();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drawing) return;
+    const list = e.getCoalescedEvents?.();
+    for (const ev of list?.length ? list : [e]) drawing.pts.push(pt(ev));
+    paint();
+  });
+  const end = () => { if (drawing) { drawing = null; changed(); } };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  new ResizeObserver(paint).observe(cv);
+
+  const tools = el('div', { class: 'chips' });
+  const tool = (label, c, s) => el('button', { type: 'button', textContent: label, 'aria-pressed': String(color === c && size === s),
+    onclick: e => { color = c; size = s; for (const b of tools.querySelectorAll('.t')) b.setAttribute('aria-pressed', String(b === e.target)); }, class: 't' });
+  tools.append(tool('Pen', '#000000', 0.004), tool('Thick', '#000000', 0.009), tool('Red', '#D32F2F', 0.004), tool('Eraser', '#FFFFFF', 0.03),
+    el('button', { type: 'button', textContent: 'Undo', onclick: () => { current.sketch.pop(); changed(); paint(); } }),
+    el('button', { type: 'button', textContent: 'Clear', onclick: async () => {
+      if (await ask('Clear the sketch?', '', [['Cancel', false], ['Clear', true, 'danger']])) { current.sketch = []; changed(); paint(); } } }));
+  return el('div', { class: 'sketchwrap' }, tools, cv);
 }
 
 // Resizes a photo to at most 1600px and re-encodes it as JPEG, so it fits in the PDF.
@@ -332,18 +344,26 @@ function photosSection() {
 }
 
 function renderForm() {
-  const form = $('form');
-  form.replaceChildren(...SECTIONS.map(([title, body]) => el('fieldset', {},
-    el('legend', { textContent: title }),
-    body === 'parts' ? partsSection()
-      : body === 'diagram' ? diagramSection()
-      : body === 'photos' ? photosSection()
-      : el('div', { class: 'grid' }, body.map(field)))));
+  const form = FORMS[formOf(current)];
+  const grid = fields => el('div', { class: 'grid' }, fields.map(field));
+  const sections = [
+    ['Job details', grid(JOB_FIELDS)],
+    ['Notes', grid(NOTE_FIELDS)],
+    form.questions && ['Investigation', grid(form.questions.map(([k, q]) => [k, q, 'textarea', null, true]))],
+    ['Labour and access', grid(labourFields(form.access))],
+    ['Parts', partsSection(form.parts)],
+    form.diagram && ['Measurements', diagramSection(form)],
+    form.spec && ['Specification', grid(specFields(form))],
+    form.sketch && ['Sketch', sketchSection()],
+    ['Site photos', photosSection()],
+  ].filter(Boolean);
+  $('formName').textContent = form.name;
+  $('form').replaceChildren(...sections.map(([title, body]) => el('fieldset', {}, el('legend', { textContent: title }), body)));
 }
 
 // ---------- export ----------
 function fileName(s) {
-  const bits = ['Survey', s.client, s.reference, s.date].filter(Boolean).join(' - ');
+  const bits = [FORMS[formOf(s)].name + ' survey', s.client, s.reference, s.date].filter(Boolean).join(' - ');
   return bits.replace(/[\\/:*?"<>|]+/g, '').slice(0, 120) + '.pdf';
 }
 
@@ -391,5 +411,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 
 // Exposed for testing.
-window.__survey = { OPTIONS, store, buildSurveyPdf };
+window.__survey = { store, buildSurveyPdf };
 }

@@ -107,7 +107,21 @@ dialog h2 { margin: 0 0 6px; font-size: 20px; }
 dialog p { margin: 0 0 16px; color: var(--muted); }
 .dlgBtns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 
+.formname { font-weight: 700; font-size: 15px; color: var(--muted); }
+.filters { margin: -6px 0 14px; }
+.badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; margin-bottom: 4px; background: var(--chip); color: var(--muted); }
+.badge.f-roller { background: #FDE7C7; color: #8A4F00; }
+.badge.f-sectional { background: #D7E8FA; color: #154C7A; }
+.badge.f-topend { background: #E4F1D6; color: #3A5E14; }
+.badge.f-general { background: #ECE3F6; color: #55307A; }
+.dlgBtns .pick { flex: 1 1 100%; min-height: 52px; font-size: 17px; }
+.unit { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.unit em { font-style: normal; color: var(--muted); }
+.sketchwrap { display: grid; gap: 10px; }
+canvas.sketch { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; touch-action: none; cursor: crosshair; background: #fff; }
+
 @media (max-width: 640px) {
+  .formname { display: none; }
   .diagram { grid-template-columns: 1fr; }
   .prow { grid-template-columns: 60px minmax(0, 1fr) 40px; }
   .prow .pn { grid-column: 2 / 3; }

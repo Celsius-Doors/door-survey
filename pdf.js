@@ -36,6 +36,15 @@ class MiniPDF {
     this.ops.push(`${dash ? `[${dash.join(' ')}] 0 d ` : ''}${n(lw)} w ${MiniPDF.rgb(color)} RG ${n(x1)} ${n(PDF_H - y1)} m ${n(x2)} ${n(PDF_H - y2)} l S${dash ? ' [] 0 d' : ''}`);
   }
 
+  // Freehand stroke through points [[x, y], ...] (page coordinates).
+  path(pts, { color = '#000000', lw = 1.2 } = {}) {
+    if (!pts.length) return;
+    const n = MiniPDF.n;
+    const p = pts.length === 1 ? [pts[0], [pts[0][0] + 0.1, pts[0][1]]] : pts;
+    this.ops.push(`1 J 1 j ${n(lw)} w ${MiniPDF.rgb(color)} RG ` +
+      p.map(([x, y], i) => `${n(x)} ${n(PDF_H - y)} ${i ? 'l' : 'm'}`).join(' ') + ' S 0 J 0 j');
+  }
+
   width(str, size, bold) {
     this._ctx.font = `${bold ? 'bold ' : ''}100px Helvetica, Arial, sans-serif`;
     return this._ctx.measureText(str).width / 100 * size;
