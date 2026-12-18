@@ -631,7 +631,7 @@ showBackupNote();
 
 // ---------- report a problem ----------
 // The address is set in config.js.
-const APP_VERSION = 'v16';
+const APP_VERSION = 'v17';
 function bugLink() {
   const where = current ? `${FORMS[formOf(current)].name} form` : 'Surveys list';
   const body = ['What happened?', '', '', 'What were you trying to do?', '', '', '---',
@@ -667,7 +667,17 @@ const startId = location.hash.startsWith('#s-') ? location.hash.slice(3) : null;
 startId ? openSurvey(startId) : showList();
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1')) {
-  navigator.serviceWorker.register('sw.js').catch(e => console.warn('No offline support', e));
+  // When a new version takes over, reload once so the latest screens show straight away.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading || current) return; // never reload mid-survey; it updates next time
+    reloading = true; location.reload();
+  });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    // Check for updates whenever the app comes back to the front, not just on a fresh launch.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(e => console.warn('No offline support', e));
 }
 
 // Exposed for testing.
