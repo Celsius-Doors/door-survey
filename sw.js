@@ -1,5 +1,5 @@
 // Keeps the app working with no signal. Bump VERSION whenever any file changes.
-const VERSION = 'survey-v9';
+const VERSION = 'survey-v10';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'forms.js', 'pdf.js', 'form-pdf.js', 'logo.jpg', 'logo.png',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 

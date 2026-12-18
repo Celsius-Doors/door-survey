@@ -168,3 +168,8 @@ dialog p { margin: 0; padding: 0 16px 4px; font-size: 13px; color: var(--muted);
 /* Report a problem */
 a.addrow { text-decoration: none; }
 .bugrow { margin-top: 28px; }
+
+/* Backup */
+.backuphead { margin-top: 34px; }
+#restoreRow { cursor: pointer; }
+#restoreRow input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }

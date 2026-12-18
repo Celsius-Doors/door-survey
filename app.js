@@ -460,9 +460,98 @@ $('themeBtn').addEventListener('click', async () => {
 });
 applyTheme(document.documentElement.dataset.theme || 'auto');
 
+// ---------- backup and restore ----------
+// A backup is one JSON file holding every survey, with photos as base64 JPEGs.
+const blobToDataUrl = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+
+function showBackupNote() {
+  let t = null;
+  try { t = +localStorage.getItem('lastBackup') || null; } catch (e) { /* ignore */ }
+  $('backupNote').textContent = (t ? `Last backed up ${new Date(t).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. ` : 'Not backed up on this device yet. ')
+    + 'Save the backup to iCloud Drive so it is safe if this device is lost, or open it on another device to move your surveys.';
+}
+
+async function backup() {
+  const btn = $('backupBtn');
+  const all = await store.all();
+  if (!all.length) { await ask('Nothing to back up', 'There are no surveys on this device yet.', [['OK', null]]); return; }
+  btn.disabled = true; btn.textContent = 'Preparing backup…';
+  let file;
+  try {
+    // Built in pieces so a large set of photos never sits in one giant string.
+    const parts = [`{"app":"door-survey","version":1,"exported":${Date.now()},"surveys":[`];
+    for (const [i, s] of all.entries()) {
+      const copy = { ...s, photos: [] };
+      for (const p of s.photos || []) copy.photos.push({ ...p, blob: p.blob ? await blobToDataUrl(p.blob) : null });
+      parts.push((i ? ',' : '') + JSON.stringify(copy));
+    }
+    parts.push(']}');
+    const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    file = new File(parts, `Door surveys backup ${stamp}.json`, { type: 'application/json' });
+  } catch (e) {
+    console.error(e);
+    await ask('Backup could not be made', String(e.message || e), [['OK', null]]);
+    return;
+  } finally { btn.disabled = false; btn.textContent = 'Back up all surveys'; }
+
+  const mb = (file.size / 1048576).toFixed(1);
+  const canShare = !!navigator.canShare?.({ files: [file] });
+  const buttons = canShare ? [['Save to Files or share', 'share', 'primary'], ['Download', 'save'], ['Cancel', null, 'ghost']]
+    : [['Download', 'save', 'primary'], ['Cancel', null, 'ghost']];
+  const pick = await ask('Backup ready', `${all.length} survey${all.length > 1 ? 's' : ''}, ${mb} MB. Choose iCloud Drive to keep it safe.`, buttons);
+  let done = false;
+  if (pick === 'share') {
+    try { await navigator.share({ files: [file], title: file.name }); done = true; }
+    catch (e) { if (e.name !== 'AbortError') await ask('Sharing did not work', 'Try Download instead.', [['OK', null]]); }
+  } else if (pick === 'save') {
+    const url = URL.createObjectURL(file);
+    el('a', { href: url, download: file.name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    done = true;
+  }
+  if (done) { try { localStorage.setItem('lastBackup', String(Date.now())); } catch (e) { /* ignore */ } showBackupNote(); }
+}
+
+async function restore(file) {
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+    if (data?.app !== 'door-survey' || !Array.isArray(data.surveys)) throw new Error('This is not a door survey backup file.');
+  } catch (e) {
+    await ask('Could not read that file', e instanceof SyntaxError ? 'This is not a door survey backup file.' : String(e.message || e), [['OK', null]]);
+    return;
+  }
+  const existing = new Map((await store.all()).map(s => [s.id, s]));
+  const incoming = data.surveys.filter(s => s && s.id);
+  const newer = incoming.filter(s => !existing.has(s.id) || (s.updated || 0) > (existing.get(s.id).updated || 0));
+  const skipped = incoming.length - newer.length;
+  if (!newer.length) {
+    await ask('Already up to date', `All ${incoming.length} surveys in this backup are already on this device.`, [['OK', null]]);
+    return;
+  }
+  const ok = await ask('Restore surveys?',
+    `${newer.length} survey${newer.length > 1 ? 's' : ''} will be added or updated.` + (skipped ? ` ${skipped} already on this device will be left as they are.` : '') +
+    ' Surveys that are only on this device are kept.', [['Cancel', false, 'ghost'], ['Restore', true, 'primary']]);
+  if (!ok) return;
+  for (const s of newer) {
+    const photos = [];
+    for (const p of s.photos || []) {
+      try { photos.push({ ...p, blob: p.blob ? await (await fetch(p.blob)).blob() : null }); }
+      catch (e) { console.warn('Photo skipped', e); }
+    }
+    await store.put({ ...s, photos: photos.filter(p => p.blob) });
+  }
+  await ask('Restore complete', `${newer.length} survey${newer.length > 1 ? 's' : ''} restored.`, [['OK', null]]);
+  showList();
+}
+
+$('backupBtn').addEventListener('click', backup);
+$('restoreIn').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); });
+showBackupNote();
+
 // ---------- report a problem ----------
 // The address is set in config.js.
-const APP_VERSION = 'v9';
+const APP_VERSION = 'v10';
 function bugLink() {
   const where = current ? `${FORMS[formOf(current)].name} form` : 'Surveys list';
   const body = ['What happened?', '', '', 'What were you trying to do?', '', '', '---',
@@ -494,5 +583,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 
 // Exposed for testing.
-window.__survey = { store, buildSurveyPdf };
+window.__survey = { store, buildSurveyPdf, restore };
 }

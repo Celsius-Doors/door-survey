@@ -40,6 +40,12 @@
   </label>
   <div id="filters" class="segmented" role="group" aria-label="Show form type"></div>
   <div id="list"></div>
+  <h2 class="grouphead backuphead">Backup</h2>
+  <div class="group">
+    <button type="button" class="addrow" id="backupBtn">Back up all surveys</button>
+    <label class="addrow" id="restoreRow">Restore from a backup<input type="file" id="restoreIn" accept=".json,application/json"></label>
+  </div>
+  <p class="groupfoot" id="backupNote"></p>
   <div class="group bugrow"><a class="addrow bug" href="#" data-bug>Report a problem</a></div>
   <p class="groupfoot">Opens an email to the app's developer with details of your device attached.</p>
 </main>
