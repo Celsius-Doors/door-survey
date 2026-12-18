@@ -34,7 +34,8 @@
 <main id="listView">
   <div class="largetitle">
     <h1>Surveys</h1>
-    <button id="newBtn" class="addbtn" aria-label="New survey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New survey</span></button>
+    <span class="titlebtns"><button id="selectBtn" class="addbtn" type="button">Select</button>
+    <button id="newBtn" class="addbtn" aria-label="New survey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New survey</span></button></span>
   </div>
   <label class="searchfield">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg>
@@ -58,6 +59,13 @@
   <h2 class="grouphead">Help</h2>
   <div class="group"><a class="addrow bug" href="#" data-bug>Report a problem</a></div>
 </main>
+
+<div id="selBar" class="selbar" hidden>
+  <button type="button" id="selAll" class="navbtn">Select All</button>
+  <span id="selCount" class="selcount"></span>
+  <button type="button" id="selExport" class="navbtn bold">Export</button>
+  <button type="button" id="selDelete" class="navbtn seldel">Delete</button>
+</div>
 
 <aside id="catPanel" class="catpanel" hidden aria-label="Catalogues and websites">
   <div class="cathead">

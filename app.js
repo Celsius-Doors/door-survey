@@ -7,6 +7,7 @@ const $ = id => document.getElementById(id);
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
+    if (v === null || v === undefined) continue;
     if (k === 'class') e.className = v;
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
     else if (k in e && k !== 'list') e[k] = v;
@@ -84,6 +85,9 @@ async function showList() {
   const q = $('search').value.trim().toLowerCase();
   const shown = all.filter(s => (!filter || formOf(s) === filter) &&
     (!q || [s.client, s.site, s.reference, s.contact].join(' ').toLowerCase().includes(q)));
+  lastShown = shown;
+  for (const id of [...selected]) if (!all.some(s => s.id === id)) selected.delete(id);
+  updateSelBar();
   const list = $('list');
   if (!shown.length) {
     list.replaceChildren(all.length
@@ -103,16 +107,91 @@ async function showList() {
     el('div', { class: 'group' }, items.map(s => {
       const f = formOf(s);
       const icon = el('span', { class: 'ficon f-' + f }); icon.innerHTML = FORM_ICONS[f]; // fixed markup
-      return el('div', { class: 'row' },
-        el('button', { class: 'open', onclick: () => openSurvey(s.id) }, icon,
+      const on = selected.has(s.id);
+      return el('div', { class: 'row' + (selecting ? ' selecting' : '') + (on ? ' on' : '') },
+        el('button', { class: 'open', 'aria-pressed': selecting ? String(on) : null,
+          onclick: () => selecting ? toggleSel(s.id) : openSurvey(s.id) },
+          selecting ? svgEl('span', 'tick', on ? TICK_ON : TICK_OFF) : null, icon,
           el('span', {}, el('span', { class: 't', textContent: surveyName(s) }),
             el('span', { class: 's', textContent: [FORMS[f].name, fmtDate(s.date), s.photos?.length ? `${s.photos.length} photo${s.photos.length > 1 ? 's' : ''}` : ''].filter(Boolean).join('  ·  ') })),
-          chev()),
-        el('button', { class: 'more', 'aria-label': 'More actions', textContent: '⋯', onclick: async () => {
+          selecting ? null : chev()),
+        selecting ? null : el('button', { class: 'more', 'aria-label': 'More actions', textContent: '⋯', onclick: async () => {
           const act = await ask(surveyName(s), '', [['Copy into a form…', 'copy', 'plain pick'], ['Delete', 'delete', 'danger pick'], ['Cancel', null, 'ghost']]);
           if (act === 'copy') duplicate(s); else if (act === 'delete') remove(s);
         } }));
     }))]));
+}
+
+// ---------- select several surveys ----------
+let selecting = false, lastShown = [];
+const selected = new Set();
+const TICK_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg>';
+const TICK_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" class="f"/><path d="M7 12.5l3.2 3.2L17 9"/></svg>';
+
+function setSelecting(on) {
+  selecting = on;
+  if (!on) selected.clear();
+  document.body.classList.toggle('selecting', on);
+  $('selectBtn').textContent = on ? 'Done' : 'Select';
+  $('newBtn').hidden = on;
+  showList();
+}
+function toggleSel(id) { selected.has(id) ? selected.delete(id) : selected.add(id); showList(); }
+function updateSelBar() {
+  $('selBar').hidden = !selecting;
+  const n = selected.size, allOn = lastShown.length && lastShown.every(s => selected.has(s.id));
+  $('selCount').textContent = n ? `${n} selected` : 'Select surveys';
+  $('selAll').textContent = allOn ? 'Deselect All' : 'Select All';
+  $('selExport').disabled = $('selDelete').disabled = !n;
+}
+async function chosenSurveys() { return (await store.all()).filter(s => selected.has(s.id)).sort((a, b) => b.updated - a.updated); }
+
+async function exportSelected() {
+  const list = await chosenSurveys();
+  if (!list.length) return;
+  const n = list.length, plural = n > 1 ? 's' : '';
+  const how = await ask(`Export ${n} survey${plural}`, 'PDFs are for sending on. A backup file can be restored into the app on another device.',
+    [[`PDF${plural}`, 'pdf', 'primary'], ['Backup file', 'backup'], ['Cancel', null, 'ghost']]);
+  if (how === 'backup') return backup(list);
+  if (how !== 'pdf') return;
+  const btn = $('selExport'); btn.disabled = true;
+  const files = [];
+  try {
+    for (const [i, s] of list.entries()) {
+      btn.textContent = `PDF ${i + 1} of ${n}…`;
+      files.push(new File([await buildSurveyPdf(s)], fileName(s), { type: 'application/pdf' }));
+    }
+  } catch (e) {
+    console.error(e);
+    await ask('PDFs could not be made', String(e.message || e), [['OK', null]]);
+    return;
+  } finally { btn.textContent = 'Export'; updateSelBar(); }
+  const canShare = !!navigator.canShare?.({ files });
+  const pick = await ask(`${n} PDF${plural} ready`, '', canShare
+    ? [['Share (Mail, AirDrop…)', 'share', 'primary'], ['Download', 'save'], ['Cancel', null, 'ghost']]
+    : [['Download', 'save', 'primary'], ['Cancel', null, 'ghost']]);
+  if (pick === 'share') {
+    try { await navigator.share({ files, title: `${n} surveys` }); }
+    catch (e) { if (e.name !== 'AbortError') await ask('Sharing did not work', 'Try Download instead.', [['OK', null]]); }
+  } else if (pick === 'save') {
+    for (const f of files) {
+      const url = URL.createObjectURL(f);
+      el('a', { href: url, download: f.name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      await new Promise(r => setTimeout(r, 400)); // browsers drop downloads started all at once
+    }
+  }
+}
+
+async function deleteSelected() {
+  const list = await chosenSurveys();
+  if (!list.length) return;
+  const n = list.length;
+  const ok = await ask(`Delete ${n} survey${n > 1 ? 's' : ''}?`, 'They and their photos will be removed from this device. This cannot be undone, so back them up first if you might need them.',
+    [['Cancel', false, 'ghost'], [`Delete ${n}`, true, 'danger']]);
+  if (!ok) return;
+  for (const s of list) await store.del(s.id);
+  setSelecting(false);
 }
 
 // Small white glyphs for each form's coloured icon.
@@ -166,6 +245,7 @@ async function remove(s) {
 
 // ---------- form view ----------
 async function openSurvey(id) {
+  if (selecting) { selecting = false; selected.clear(); document.body.classList.remove('selecting'); $('selectBtn').textContent = 'Select'; $('newBtn').hidden = false; $('selBar').hidden = true; }
   const s = await store.get(id);
   if (!s) return showList();
   current = s;
@@ -471,9 +551,9 @@ function showBackupNote() {
     + 'Save the backup to iCloud Drive so it is safe if this device is lost, or open it on another device to move your surveys.';
 }
 
-async function backup() {
+async function backup(chosen = null) {
   const btn = $('backupBtn');
-  const all = await store.all();
+  const all = chosen || await store.all();
   if (!all.length) { await ask('Nothing to back up', 'There are no surveys on this device yet.', [['OK', null]]); return; }
   btn.disabled = true; btn.textContent = 'Preparing backup…';
   let file;
@@ -487,7 +567,7 @@ async function backup() {
     }
     parts.push(']}');
     const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    file = new File(parts, `Door surveys backup ${stamp}.json`, { type: 'application/json' });
+    file = new File(parts, `Door surveys ${chosen ? 'export' : 'backup'} ${stamp}.json`, { type: 'application/json' });
   } catch (e) {
     console.error(e);
     await ask('Backup could not be made', String(e.message || e), [['OK', null]]);
@@ -509,7 +589,7 @@ async function backup() {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     done = true;
   }
-  if (done) { try { localStorage.setItem('lastBackup', String(Date.now())); } catch (e) { /* ignore */ } showBackupNote(); }
+  if (done && !chosen) { try { localStorage.setItem('lastBackup', String(Date.now())); } catch (e) { /* ignore */ } showBackupNote(); }
 }
 
 async function restore(file) {
@@ -551,7 +631,7 @@ showBackupNote();
 
 // ---------- report a problem ----------
 // The address is set in config.js.
-const APP_VERSION = 'v15';
+const APP_VERSION = 'v16';
 function bugLink() {
   const where = current ? `${FORMS[formOf(current)].name} form` : 'Surveys list';
   const body = ['What happened?', '', '', 'What were you trying to do?', '', '', '---',
@@ -568,6 +648,14 @@ document.addEventListener('click', e => {
 
 // ---------- wiring ----------
 $('newBtn').addEventListener('click', newSurvey);
+$('selectBtn').addEventListener('click', () => setSelecting(!selecting));
+$('selAll').addEventListener('click', () => {
+  const allOn = lastShown.every(s => selected.has(s.id));
+  for (const s of lastShown) allOn ? selected.delete(s.id) : selected.add(s.id);
+  showList();
+});
+$('selExport').addEventListener('click', exportSelected);
+$('selDelete').addEventListener('click', deleteSelected);
 $('back').addEventListener('click', async () => { await save(); showList(); });
 $('exportBtn').addEventListener('click', exportPdf);
 $('search').addEventListener('input', showList);
