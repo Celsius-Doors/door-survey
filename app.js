@@ -91,12 +91,15 @@ async function showList() {
   list.replaceChildren(...shown.map(s => el('div', { class: 'item' },
     el('button', { class: 'open', onclick: () => openSurvey(s.id) },
       el('span', { class: 'badge f-' + formOf(s), textContent: FORMS[formOf(s)].name }),
-      el('b', { textContent: s.client || 'Untitled survey' }),
-      el('small', { textContent: [s.reference, s.site, fmtDate(s.date), s.photos?.length ? `${s.photos.length} photo${s.photos.length > 1 ? 's' : ''}` : ''].filter(Boolean).join('  ·  ') })),
+      el('b', { textContent: surveyName(s) }),
+      el('small', { textContent: [fmtDate(s.date), s.photos?.length ? `${s.photos.length} photo${s.photos.length > 1 ? 's' : ''}` : ''].filter(Boolean).join('  ·  ') })),
     el('div', { class: 'acts' },
       el('button', { textContent: 'Copy', title: 'Start a new survey from this one', onclick: () => duplicate(s) }),
       el('button', { textContent: 'Delete', onclick: () => remove(s) })))));
 }
+
+// Client - Reference - Site address, as shown on the main list and in PDF file names.
+const surveyName = s => [s.client, s.reference, s.site].map(v => (v || '').trim()).filter(Boolean).join(' - ') || 'Untitled survey';
 
 function blank(form) {
   let last = '';
@@ -127,7 +130,7 @@ async function duplicate(s) {
 }
 
 async function remove(s) {
-  const ok = await ask('Delete this survey?', `${s.client || 'Untitled survey'} and its photos will be removed from this device.`,
+  const ok = await ask('Delete this survey?', `${surveyName(s)} and its photos will be removed from this device.`,
     [['Cancel', false], ['Delete', true, 'danger']]);
   if (ok) { await store.del(s.id); showList(); }
 }
@@ -363,7 +366,7 @@ function renderForm() {
 
 // ---------- export ----------
 function fileName(s) {
-  const bits = [FORMS[formOf(s)].name + ' survey', s.client, s.reference, s.date].filter(Boolean).join(' - ');
+  const bits = [surveyName(s), FORMS[formOf(s)].name, s.date].join(' - ');
   return bits.replace(/[\\/:*?"<>|]+/g, '').slice(0, 120) + '.pdf';
 }
 
