@@ -458,7 +458,7 @@ applyTheme(document.documentElement.dataset.theme || 'auto');
 
 // ---------- report a problem ----------
 // The address is set in config.js.
-const APP_VERSION = 'v6';
+const APP_VERSION = 'v7';
 function bugLink() {
   const where = current ? `${FORMS[formOf(current)].name} form` : 'Surveys list';
   const body = ['What happened?', '', '', 'What were you trying to do?', '', '', '---',
