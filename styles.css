@@ -204,6 +204,10 @@ body.cat-open { padding-right: var(--catw); }
 .catrow + .catrow::before, .catopen + .catopen::before { content: ""; position: absolute; top: 0; left: 58px; right: 0; border-top: 0.5px solid var(--sep); }
 .catopen { position: relative; flex: 1; display: flex; align-items: center; gap: 12px; border: 0; background: none; text-align: left; padding: 10px 12px; min-height: 52px; font-size: 16px; width: 100%; }
 @media (hover: hover) { .catopen:hover { background: color-mix(in srgb, var(--fill) 50%, transparent); } }
+.catico.folder { background: none; width: 34px; height: 28px; position: relative; }
+.catico.folder::before { content: ''; position: absolute; inset: 0; border-radius: 4px; background: var(--brand); clip-path: polygon(0 0, 40% 0, 48% 18%, 100% 18%, 100% 100%, 0 100%); }
+.catname { flex: 1; }
+.catcount { color: var(--muted); font-size: 14px; margin-left: auto; padding-left: 8px; }
 .catico { flex: none; width: 34px; height: 40px; border-radius: 5px; background: var(--red); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; }
 .catdel { border: 0; background: none; color: var(--red); font-size: 15px; min-height: 44px; padding: 0 14px; }
 .catbody .addrow { cursor: pointer; }

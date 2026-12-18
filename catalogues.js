@@ -48,7 +48,7 @@ const local = {
 };
 
 // ---------- state ----------
-const state = { view: 'list', cat: null, doc: null, zoom: 1, query: '' };
+const state = { view: 'list', cat: null, doc: null, zoom: 1, query: '', folder: '' };
 let shared = [];
 let renderToken = 0;
 
@@ -61,7 +61,7 @@ async function loadShared() {
   try {
     const r = await fetch(KINDS[tab].json, { cache: 'no-cache' });
     const list = r.ok ? await r.json() : [];
-    shared = Array.isArray(list) ? list.filter(c => c && c.file).map(c => ({ id: 'web:' + c.file, title: String(c.title || c.file), group: String(c.group || ''), file: c.file, shared: true })) : [];
+    shared = Array.isArray(list) ? list.filter(c => c && c.file).map(c => ({ id: 'web:' + c.file, title: String(c.title || c.file), group: String(c.group || ''), folder: String(c.folder || ''), file: c.file, shared: true })) : [];
   } catch (e) { shared = []; }
 }
 
@@ -71,7 +71,7 @@ let tab = 'cat';
 function open(which = tab) {
   document.body.classList.add('cat-open');
   $('catPanel').hidden = false;
-  if (which !== tab) state.query = '';
+  if (which !== tab) { state.query = ''; state.folder = ''; }
   tab = which;
   $('catBtn').setAttribute('aria-pressed', String(tab === 'cat'));
   $('manBtn').setAttribute('aria-pressed', String(tab === 'man'));
@@ -144,9 +144,23 @@ async function showList() {
   try { mine = (await local.all()).filter(c => (c.kind || 'cat') === kind).map(c => ({ id: c.id, title: c.title, group: 'On this device', local: true })); } catch (e) { /* ignore */ }
   for (const c of [...shared, ...mine]) c.kind = kind;
   const q = state.query.trim().toLowerCase();
-  const all = [...shared, ...mine].filter(c => !q || (c.title + ' ' + c.group).toLowerCase().includes(q));
+  // Shared items can sit in a folder (such as a maker's name). At the top level a folder is one row;
+  // tapping it lists what is inside. A search looks through every folder.
+  const folder = state.folder || '';
+  if (folder && !shared.some(c => c.folder === folder)) state.folder = '';
+  const inFolder = state.folder;
+  $('catTitle').textContent = inFolder || K.title;
+  $('catBack').hidden = !inFolder;
+  const all = [...shared, ...mine].filter(c => q ? (c.title + ' ' + c.group + ' ' + (c.folder || '')).toLowerCase().includes(q) : (c.folder || '') === inFolder);
+  const folders = new Map();
+  if (!q && !inFolder) for (const c of shared) if (c.folder) folders.set(c.folder, (folders.get(c.folder) || 0) + 1);
   const groups = new Map();
-  for (const c of all) { const g = c.group || K.title; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
+  for (const c of all) { const g = (q && c.folder ? c.folder + ' · ' : '') + (c.group || K.title); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
+  const folderRows = folders.size ? [el('h3', { class: 'grouphead', textContent: 'Folders' }),
+    el('div', { class: 'group' }, [...folders].map(([f, n]) => el('div', { class: 'catrow' },
+      el('button', { type: 'button', class: 'catopen', onclick: () => { state.folder = f; showList(); } },
+        el('span', { class: 'catico folder', 'aria-hidden': 'true' }), el('span', { class: 'catname', textContent: f }),
+        el('span', { class: 'catcount', textContent: `${n} ${n === 1 ? K.noun : K.noun + 's'}` })))))] : [];
 
   const search = el('label', { class: 'searchfield' }, el('input', { type: 'search', placeholder: `Search ${K.title.toLowerCase()}`, value: state.query, 'aria-label': `Search ${K.title.toLowerCase()}`,
     oninput: e => { state.query = e.target.value; clearTimeout(search.t); search.t = setTimeout(showList, 250); } }));
@@ -156,7 +170,7 @@ async function showList() {
       for (const f of files) await local.put({ id: 'local:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: f.name.replace(/\.pdf$/i, ''), blob: f, kind, added: Date.now() });
       showList();
     } }));
-  body.replaceChildren(search,
+  body.replaceChildren(search, ...folderRows,
     ...(all.length ? [...groups].flatMap(([g, items]) => [
       el('h3', { class: 'grouphead', textContent: g }),
       el('div', { class: 'group' }, items.map(c => el('div', { class: 'catrow' },
@@ -164,10 +178,10 @@ async function showList() {
           el('span', { class: 'catico', 'aria-hidden': 'true', textContent: 'PDF' }), el('span', { textContent: c.title })),
         c.local ? el('button', { type: 'button', class: 'catdel', textContent: 'Remove', 'aria-label': `Remove ${c.title}`, onclick: async () => {
           await local.del(c.id); showList(); } }) : null)))])
-      : [el('p', { class: 'catnote', textContent: q ? `No ${K.title.toLowerCase()} match.` : `No ${K.title.toLowerCase()} yet.` })]),
-    el('h3', { class: 'grouphead', textContent: 'Add' }),
+      : folderRows.length || inFolder ? [] : [el('p', { class: 'catnote', textContent: q ? `No ${K.title.toLowerCase()} match.` : `No ${K.title.toLowerCase()} yet.` })]),
+    ...(inFolder ? [] : [el('h3', { class: 'grouphead', textContent: 'Add' }),
     el('div', { class: 'group' }, add),
-    el('p', { class: 'groupfoot', textContent: `${K.title} you add here stay on this device.` }));
+    el('p', { class: 'groupfoot', textContent: `${K.title} you add here stay on this device.` })]));
 }
 
 async function openCatalogue(c) {
@@ -340,7 +354,10 @@ $('catBtn').addEventListener('click', () => ($('catPanel').hidden || tab !== 'ca
 $('manBtn').addEventListener('click', () => ($('catPanel').hidden || tab !== 'man' ? open('man') : close()));
 $('webBtn').addEventListener('click', () => ($('catPanel').hidden || tab !== 'web' ? open('web') : close()));
 $('catClose').addEventListener('click', close);
-$('catBack').addEventListener('click', () => { state.doc?.destroy?.(); state.doc = null; renderToken++; showList(); });
+$('catBack').addEventListener('click', () => {
+  if (state.view === 'list') { state.folder = ''; showList(); return; }
+  state.doc?.destroy?.(); state.doc = null; renderToken++; showList();
+});
 $('catZoomIn').addEventListener('click', () => zoom(1.25));
 $('catZoomOut').addEventListener('click', () => zoom(0.8));
 $('catFind').addEventListener('keydown', e => {
