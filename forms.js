@@ -27,6 +27,18 @@ const OPTIONS = {
   manualElectric: ['Manual', 'Electric'],
   coating: ['Galvanised', 'Plastisol', 'Powder coated', 'Painted'],
   supply: ['1ph', '3ph', 'None'],
+  // Aluminium hinge door
+  leafs: ['Single door-set', 'Double door-set', 'Leaf & a half door-set'],
+  panelPos: ['Top panel', 'Side panel', 'Both', 'None'],
+  panelType: ['Glazed', 'Solid', 'Not sure'],
+  glazing: ['Single glazed', 'Double glazed'],
+  location: ['Internal', 'External'],
+  hingeType: ['Personnel door', 'Emergency exit', 'Not sure'],
+  hingeHanding: ['LH opening in', 'RH opening in', 'LH opening out', 'RH opening out'],
+  security: ['SBD', 'PAS 24', 'SR2', 'SR3', 'SR4', 'LPS 1673', 'N/A'],
+  hingeFire: ['FD30', 'FD60', 'FD90', 'FD120', 'N/A'],
+  louvre: ['Bottom of door', 'Top of door', 'Top & bottom', 'Maximum size for door'],
+  visionPanel: ['Single glazed', 'Double glazed', 'Squared', 'Round', 'Maximum size for door'],
 };
 
 // Fields every form shares at the top of the page.
@@ -81,6 +93,13 @@ const DIAGRAMS = {
       [275, 30, 275, 135, 'heavy'], [275, 40, 320, 40, 'dash'], [45, 120, 275, 120, 'dash']],
     tags: [['A', 14, 33, 14, 11], ['B', 55, 2, 14, 11], ['C', 153, 17, 14, 11], ['D', 250, 2, 14, 11],
       ['E', 290, 33, 14, 11], ['F', 153, 113, 14, 11]] },
+  // Structural opening with a door-set in it, leaf slightly open. W and H are the structural opening.
+  hinge: { w: 200, h: 150,
+    lines: [[30, 146, 30, 12, 'heavy'], [30, 12, 170, 12, 'heavy'], [170, 12, 170, 146, 'heavy'], [5, 146, 195, 146, 'thin'],
+      [62, 146, 62, 36, 'thin'], [62, 36, 138, 36, 'thin'], [138, 36, 138, 146, 'thin'], [124, 40, 124, 146, 'thin'],
+      [124, 40, 138, 36, 'thin'],
+      [30, 80, 170, 80, 'dash'], [48, 12, 48, 146, 'dash']],
+    tags: [['W', 93, 74, 14, 11], ['H', 41, 95, 14, 11]] },
 };
 
 // Each form: what it's called, what its PDF says, and the sections below the parts list.
@@ -128,6 +147,31 @@ const FORMS = {
       ['planned', 'Is this a planned maintenance remedial repair?']],
     sketch: true,
   },
+  // Laid out like the aluminium hinge door site survey sheet. It has its own sections instead of
+  // labour and parts. Field: [key, label, type, options list, wide, unit]; 'multi' lets several be ticked.
+  hinge: {
+    name: 'Aluminium hinge door', short: 'Hinge', pdfTitle: 'ALUMINIUM HINGE DOOR SURVEY FORM',
+    diagram: 'hinge', meas: [['structW', 'Structural width'], ['structH', 'Structural height']],
+    sections: [
+      ['Delivery details', [['delAddress', 'Delivery address', 'text', null, true], ['delPostcode', 'Delivery postcode', 'text'],
+        ['company', 'Company name', 'text'], ['phone', 'Phone number', 'tel']]],
+      ['Door requirements', [['leafs', 'Door leafs', 'choice', 'leafs', true],
+        ['panelPos', 'Top & side panels', 'choice', 'panelPos', true], ['panelType', 'Panel type', 'choice', 'panelType'],
+        ['panelW', 'Panel width', 'number', null, false, 'mm'], ['panelH', 'Panel height', 'number', null, false, 'mm'],
+        ['panelGlazing', 'If glazed', 'choice', 'glazing'],
+        ['location', 'Door location', 'choice', 'location'], ['doorType', 'Door type', 'choice', 'hingeType', true],
+        ['ral', 'RAL colour', 'choice', 'colour', true], ['handing', 'Door handing', 'choice', 'hingeHanding', true],
+        ['comments', 'Additional comments, e.g. specific hardware', 'textarea', null, true]]],
+      ['Structural opening', 'diagram', [['substrate', 'Substrate material', 'choice', 'fixing', true]]],
+      ['Optional extras', [['security', 'Security rating', 'multi', 'security', true],
+        ['acoustic', 'Acoustic rating', 'number', null, false, 'dB'], ['uValue', 'U-value rating', 'number', null, false, 'W/m²K'],
+        ['fireRating', 'Fire rating', 'choice', 'hingeFire', true],
+        ['louvre', 'Louvre panels', 'multi', 'louvre', true],
+        ['louvreW', 'Louvre width', 'number', null, false, 'mm'], ['louvreH', 'Louvre height', 'number', null, false, 'mm'],
+        ['vision', 'Vision panels', 'multi', 'visionPanel', true],
+        ['visionW', 'Vision panel width', 'number', null, false, 'mm'], ['visionH', 'Vision panel height', 'number', null, false, 'mm']]],
+    ],
+  },
 };
-const FORM_ORDER = ['roller', 'sectional', 'topend', 'general'];
+const FORM_ORDER = ['roller', 'sectional', 'topend', 'general', 'hinge'];
 const formOf = s => FORMS[s?.form] ? s.form : 'roller';

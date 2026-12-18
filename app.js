@@ -203,6 +203,8 @@ const FORM_ICONS = {
   // Top end conversion: direct drive motor (gearbox with hollow shaft, motor body, limit box, hand chain).
   topend: '<svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="10.5" height="9.5" rx="1.2"/><circle cx="7.75" cy="11.75" r="2.4"/><circle cx="7.75" cy="11.75" r="0.7" fill="#fff"/><rect x="4.5" y="3.5" width="6.5" height="3.5" rx="0.6"/><rect x="13" y="8.2" width="7" height="7" rx="1.4"/><path d="M15.3 8.4v6.6M17.7 8.4v6.6" stroke-width="1.2"/><path d="M20 10h1.5v3.4H20"/><path d="M4.3 16.5v4.2a1.1 1.1 0 0 0 2.2 0v-4.2" stroke-width="1.4" stroke-dasharray="1.4 1"/></svg>',
   // General survey: sheet of paper with folded corner and a pen.
+  // Aluminium hinge door: frame, leaf swung open on its hinges, lever handle.
+  hinge: '<svg viewBox="0 0 24 24"><path d="M4 21.5V2.5h16v19"/><path d="M4 2.5 13 5.5v18L4 21.5z" fill="rgba(255,255,255,.25)"/><path d="M10.2 12.6h1.8" stroke-width="2"/><path d="M4.6 6.5h-1.2M4.6 17h-1.2" stroke-width="2"/><path d="M2 21.5h20"/></svg>',
   general: '<svg viewBox="0 0 24 24"><path d="M14 2.5H5.5a1 1 0 0 0-1 1v17a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V12"/><path d="M7.5 7h6M7.5 10.5h5M7.5 14h3.5"/><path d="M19.6 3.4a1.6 1.6 0 0 1 2.3 2.3l-8.2 8.2-3.1.8.8-3.1z"/></svg>',
 };
 
@@ -285,6 +287,10 @@ function field([key, label, type, opts, , unit]) {
     return el('div', { class: 'frow stack', role: 'group', 'aria-label': label },
       el('span', { textContent: label }), choice(key, OPTIONS[opts], val, label));
   }
+  if (type === 'multi') {
+    return el('div', { class: 'frow stack', role: 'group', 'aria-label': label },
+      el('span', { textContent: label }), multi(key, OPTIONS[opts], label));
+  }
   if (type === 'textarea') {
     return el('label', { class: 'frow stack' }, el('span', { textContent: label }),
       el('textarea', { id, value: val, placeholder: 'Add details', oninput: set }));
@@ -307,6 +313,34 @@ function choice(key, opts, val, label) {
   for (const o of opts) wrap.append(el('button', { type: 'button', textContent: o, 'data-v': o,
     onclick: () => { const now = getPath(current, key) === o ? '' : o; setPath(current, key, now); other.value = ''; paint(); changed(); } }));
   other.addEventListener('input', () => { setPath(current, key, other.value); paint(); changed(); });
+  wrap.append(other);
+  paint();
+  return wrap;
+}
+
+// Several can be ticked. Stored as text, e.g. "SBD, PAS 24", so it also reads well in the PDF and backups.
+const multiVals = v => String(v || '').split(', ').filter(Boolean);
+function multi(key, opts, label) {
+  const wrap = el('div', { class: 'chips' });
+  const picked = () => multiVals(getPath(current, key));
+  const other = el('input', { type: 'text', placeholder: 'Other…', 'aria-label': `${label}: other`,
+    value: picked().filter(v => !opts.includes(v)).join(', ') });
+  const store_ = vals => { setPath(current, key, vals.join(', ')); changed(); };
+  const paint = () => {
+    const v = picked();
+    for (const b of wrap.querySelectorAll('button')) b.setAttribute('aria-pressed', String(v.includes(b.dataset.v)));
+    other.classList.toggle('on', v.some(x => !opts.includes(x)));
+  };
+  for (const o of opts) wrap.append(el('button', { type: 'button', textContent: o, 'data-v': o, onclick: () => {
+    let v = picked();
+    if (v.includes(o)) v = v.filter(x => x !== o);
+    else v = o === 'N/A' ? ['N/A'] : [...v.filter(x => x !== 'N/A'), o];
+    store_(v); paint();
+  } }));
+  other.addEventListener('input', () => {
+    const extra = other.value.trim() ? [other.value.trim()] : [];
+    store_([...picked().filter(x => opts.includes(x)), ...extra]); paint();
+  });
   wrap.append(other);
   paint();
   return wrap;
@@ -338,11 +372,11 @@ function partsSection(max) {
   return box;
 }
 
-function diagramSection(form) {
+function diagramSection(form, extra = []) {
   const pic = el('div', { class: 'diagram' });
   pic.innerHTML = diagramSvg(form.diagram); // fixed markup from forms.js, no user data
   return el('div', { class: 'group' }, pic,
-    form.meas.map(([k, l]) => field([k, l, 'number', null, false, 'mm'])));
+    form.meas.map(([k, l]) => field([k, l, 'number', null, false, 'mm'])), extra.map(field));
 }
 
 // Spec fields from the form definition, in the order they appear on paper.
@@ -467,7 +501,9 @@ let headObs = null;
 function renderForm() {
   const form = FORMS[formOf(current)];
   const group = fields => el('div', { class: 'group' }, fields.map(field));
-  const sections = [
+  // Forms with their own sections (hinge door) skip labour, parts and the spec table.
+  const own = form.sections?.map(([title, a, b]) => [title, a === 'diagram' ? diagramSection(form, b) : group(a)]);
+  const sections = own ? [['Job details', group(JOB_FIELDS)], ...own, ['Site photos', photosSection()]] : [
     ['Job details', group(JOB_FIELDS)],
     ['Notes', group(NOTE_FIELDS)],
     form.questions && ['Investigation', group(form.questions.map(([k, q]) => [k, q, 'textarea']))],
@@ -631,7 +667,7 @@ showBackupNote();
 
 // ---------- report a problem ----------
 // The address is set in config.js.
-const APP_VERSION = 'v19';
+const APP_VERSION = 'v20';
 function bugLink() {
   const where = current ? `${FORMS[formOf(current)].name} form` : 'Surveys list';
   const body = ['What happened?', '', '', 'What were you trying to do?', '', '', '---',

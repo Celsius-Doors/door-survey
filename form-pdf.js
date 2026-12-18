@@ -50,6 +50,12 @@ async function buildSurveyPdf(s) {
     pdf.text(txt, x + w / 2, 133.2, { size: 6.5, align: 'center' });
   }
 
+  if (form.sections) {
+    drawHinge(pdf, s, form, label, value);
+    await drawPhotos(pdf, s, logo);
+    return pdf.output();
+  }
+
   // ----- Notes -----
   label('NOTES', 25, 146, 57);
   pdf.rect(25, 146, 543, 44, { stroke: LINE });
@@ -141,6 +147,91 @@ function drawLowerHalf(pdf, s, form, label, value) {
   pdf.rect(78, 744, 486, 48, { stroke: LINE });
   label('Notes', 78, 744, 45);
   pdf.wrap(s.finalNotes, 7.5, 478).slice(0, 3).forEach((t, j) => pdf.text(t, 82, 764 + j * 9.5, { size: 7.5, maxW: 478 }));
+}
+
+// Aluminium hinge door: two columns like the hinge door site survey sheet.
+function drawHinge(pdf, s, form, label, value) {
+  const DARK = '#4D4D4D';
+  // Tall labels read from the top, like the paper form.
+  const tall = (t, x, y, w, h) => { if (h <= 13) return label(t, x, y, w, h);
+    label('', x, y, w, h); pdf.text(t, x + 3, y + 9.5, { size: 6.5, bold: true, color: '#FFFFFF', maxW: w - 5 }); };
+  const bar = (t, x, y, w) => { pdf.rect(x, y, w, 16, { fill: DARK }); pdf.text(t, x + 5, y + 11.5, { size: 10, bold: true, color: '#FFFFFF' }); };
+  // A text row: grey label, white box.
+  const row = (l, v, x, y, w, lw = 72, h = 13) => { label(l, x, y, lw, h); value(v, x + lw, y, w - lw, h); };
+  // A box with a unit, e.g. "1200  mm".
+  const unitBox = (l, v, unit, x, y, w, lw = 60) => {
+    label(l, x, y, lw, 13); pdf.rect(x + lw, y, w - lw, 13, { stroke: LINE, lw: 0.6 });
+    pdf.text(v, x + lw + (w - lw - 18) / 2, y + 10, { size: 8, align: 'center', maxW: w - lw - 22 });
+    pdf.text(unit, x + w - 3, y + 9.5, { size: 6, align: 'right', color: '#555555' });
+  };
+  // Tick boxes: every option on the paper form, ticked ones filled green. Wraps onto more lines.
+  const ticks = (l, val, opts, x, y, w, lw = 72) => {
+    const chosen = String(val || '').split(', ').filter(Boolean);
+    const extra = chosen.filter(c => !opts.includes(c));
+    const items = [...opts, ...(extra.length ? ['Other: ' + extra.join(', ')] : [])];
+    let cx = x + lw + 5, cy = y + 4, lines = 1;
+    for (const o of items) {
+      const tw = pdf.width(o, 7) + 16;
+      if (cx + tw > x + w && cx > x + lw + 5) { cx = x + lw + 5; cy += 12; lines++; }
+      const on = o.startsWith('Other: ') || chosen.includes(o);
+      pdf.rect(cx, cy, 7, 7, { fill: on ? GREEN : null, stroke: LINE, lw: 0.5 });
+      pdf.text(o, cx + 10, cy + 6.3, { size: 7, maxW: x + w - cx - 12 });
+      cx += tw + 6;
+    }
+    const h = 6 + lines * 12;
+    tall(l, x, y, lw, h);
+    pdf.rect(x, y, w, h, { stroke: LINE, lw: 0.6 });
+    return y + h;
+  };
+  const L = 25, R = 303, W = 265;
+  let y = 146;
+
+  // ----- Left column -----
+  bar('Delivery Details', L, y, W); y += 20;
+  tall('Delivery Address', L, y, 72, 24); pdf.rect(L + 72, y, W - 72, 24, { stroke: LINE, lw: 0.6 });
+  pdf.wrap(s.delAddress, 8, W - 80).slice(0, 2).forEach((t, i) => pdf.text(t, L + 76, y + 10 + i * 9.5, { size: 8 }));
+  y += 24;
+  row('Delivery Postcode', s.delPostcode, L, y, W); y += 13;
+  row('Company Name', s.company, L, y, W); y += 13;
+  row('Phone Number', s.phone, L, y, W); y += 19;
+
+  bar('Door Requirements', L, y, W); y += 20;
+  y = ticks('Door Leafs', s.leafs, OPTIONS.leafs, L, y, W);
+  y = ticks('Top & Side Panels', s.panelPos, OPTIONS.panelPos, L, y, W);
+  y = ticks('Panel Type', s.panelType, OPTIONS.panelType, L, y, W);
+  unitBox('Panel Width', s.panelW, 'mm', L, y, W / 2, 50); unitBox('Panel Height', s.panelH, 'mm', L + W / 2, y, W / 2, 50); y += 13;
+  y = ticks('If Glazed', s.panelGlazing, OPTIONS.glazing, L, y, W);
+  y = ticks('Door Location', s.location, OPTIONS.location, L, y, W);
+  y = ticks('Door Type', s.doorType, OPTIONS.hingeType, L, y, W);
+  row('RAL Colour', s.ral, L, y, W); y += 13;
+  y = ticks('Door Handing', s.handing, OPTIONS.hingeHanding, L, y, W);
+  const leftEnd = y;
+
+  // ----- Right column -----
+  y = 146;
+  unitBox('Structural Width', s.structW, 'mm', R, y, W / 2, 55); unitBox('Structural Height', s.structH, 'mm', R + W / 2, y, W / 2, 55); y += 13;
+  pdf.rect(R, y, W, 150, { stroke: LINE, lw: 0.6 });
+  const d = DIAGRAMS[form.diagram], k = Math.min(1, (W - 20) / d.w, 136 / d.h);
+  drawDiagramPdf(pdf, d, R + (W - d.w * k) / 2, y + (150 - d.h * k) / 2, k);
+  y += 150;
+  row('Substrate Material', s.substrate, R, y, W); y += 19;
+
+  bar('Optional Extras', R, y, W); y += 20;
+  y = ticks('Security Rating', s.security, OPTIONS.security, R, y, W);
+  unitBox('Acoustic Rating', s.acoustic, 'dB', R, y, W, 72); y += 13;
+  unitBox('U-Value Rating', s.uValue, 'W/m²K', R, y, W, 72); y += 13;
+  y = ticks('Fire Rating', s.fireRating, OPTIONS.hingeFire, R, y, W);
+  y = ticks('Louvre Panels', s.louvre, OPTIONS.louvre, R, y, W);
+  unitBox('Louvre Width', s.louvreW, 'mm', R, y, W / 2, 50); unitBox('Louvre Height', s.louvreH, 'mm', R + W / 2, y, W / 2, 50); y += 13;
+  y = ticks('Vision Panels', s.vision, OPTIONS.visionPanel, R, y, W);
+  unitBox('Vision Width', s.visionW, 'mm', R, y, W / 2, 50); unitBox('Vision Height', s.visionH, 'mm', R + W / 2, y, W / 2, 50); y += 13;
+
+  // ----- Additional comments, full width to the foot of the page -----
+  const cTop = Math.max(leftEnd, y) + 12, cH = 800 - cTop;
+  bar('Additional Comments', L, cTop, 543);
+  pdf.text('e.g. specific hardware', 568 - 5, cTop + 11, { size: 7, color: '#DDDDDD', align: 'right' });
+  pdf.rect(L, cTop + 16, 543, cH - 16, { stroke: LINE, lw: 0.6 });
+  pdf.wrap(s.comments, 8.5, 533).slice(0, Math.floor((cH - 24) / 11)).forEach((t, i) => pdf.text(t, L + 5, cTop + 29 + i * 11, { size: 8.5 }));
 }
 
 function drawDiagramPdf(pdf, d, ox, oy, k) {
