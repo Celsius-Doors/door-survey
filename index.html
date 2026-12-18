@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Roller shutter survey</title>
+<meta name="theme-color" content="#F39200">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Door Survey">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="bar">
+  <button id="back" class="ghost" hidden aria-label="Back to surveys">‹ Surveys</button>
+  <img src="logo.jpg" alt="Celsius Doors" class="logo" id="logo">
+  <span id="saved" class="saved" aria-live="polite"></span>
+  <button id="exportBtn" class="primary" hidden>Export PDF</button>
+</header>
+
+<main id="listView">
+  <div class="listhead">
+    <h1>Roller shutter surveys</h1>
+    <button id="newBtn" class="primary">New survey</button>
+  </div>
+  <input id="search" type="search" placeholder="Search client, site or reference" aria-label="Search surveys">
+  <div id="list"></div>
+</main>
+
+<main id="formView" hidden>
+  <form id="form" autocomplete="off"></form>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <h2 id="dlgTitle"></h2>
+    <p id="dlgText"></p>
+    <div class="dlgBtns" id="dlgBtns"></div>
+  </form>
+</dialog>
+
+<script src="pdf.js"></script>
+<script src="form-pdf.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
