@@ -117,10 +117,14 @@ async function showList() {
 
 // Small white glyphs for each form's coloured icon.
 const FORM_ICONS = {
-  roller: '<svg viewBox="0 0 24 24"><path d="M4 5h16M5.5 9h13M5.5 12.5h13M5.5 16h13M5.5 19.5h13M5.5 5v15M18.5 5v15"/></svg>',
-  sectional: '<svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="1"/><path d="M4.5 8.25h15M4.5 12h15M4.5 15.75h15"/></svg>',
-  topend: '<svg viewBox="0 0 24 24"><path d="M3.5 6v14M20.5 6v14M3.5 9h17"/><circle cx="12" cy="9" r="3.2"/></svg>',
-  general: '<svg viewBox="0 0 24 24"><rect x="5.5" y="5" width="13" height="16" rx="2"/><path d="M9 5V3.8h6V5M8.5 10h7M8.5 13.5h7M8.5 17h4"/></svg>',
+  // Roller shutter: coil box on top, guide rails, slatted curtain part-way down, floor.
+  roller: '<svg viewBox="0 0 24 24"><rect x="3" y="2.5" width="18" height="4.5" rx="1.2"/><path d="M5 7v14M19 7v14"/><path d="M5 9h14M5 11h14M5 13h14" stroke-width="1.3"/><path d="M5 15.2h14" stroke-width="2.6"/><path d="M11 15.2v1.6h2v-1.6" stroke-width="1.3"/><path d="M2.5 21h19"/></svg>',
+  // Sectional overhead: four panels in the opening, windows in the top panel, tracks above.
+  sectional: '<svg viewBox="0 0 24 24"><path d="M2.5 21V3.5h19V21"/><rect x="5" y="5.5" width="14" height="3.4" rx="0.5"/><rect x="5" y="9.9" width="14" height="3.4" rx="0.5"/><rect x="5" y="14.3" width="14" height="3.4" rx="0.5"/><rect x="5" y="18.7" width="14" height="2.3" rx="0.5"/><path d="M7.3 7.2h2M11 7.2h2M14.7 7.2h2" stroke-width="1.6"/></svg>',
+  // Top end barrel: endplates either side, barrel between, curtain hanging from it.
+  topend: '<svg viewBox="0 0 24 24"><rect x="2" y="2.5" width="4.5" height="9" rx="0.8"/><rect x="17.5" y="2.5" width="4.5" height="9" rx="0.8"/><circle cx="4.25" cy="7" r="0.6" fill="#fff"/><circle cx="19.75" cy="7" r="0.6" fill="#fff"/><rect x="6.5" y="4.4" width="11" height="5.2" rx="2.6"/><path d="M9 4.6v5M12 4.6v5M15 4.6v5" stroke-width="1.2"/><path d="M7.5 9.6V21M16.5 9.6V21M7.5 13.2h9M7.5 16.6h9M7.5 20h9"/></svg>',
+  // General survey: sheet of paper with folded corner and a pen.
+  general: '<svg viewBox="0 0 24 24"><path d="M14 2.5H5.5a1 1 0 0 0-1 1v17a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V12"/><path d="M7.5 7h6M7.5 10.5h5M7.5 14h3.5"/><path d="M19.6 3.4a1.6 1.6 0 0 1 2.3 2.3l-8.2 8.2-3.1.8.8-3.1z"/></svg>',
 };
 
 // Client - Reference - Site address, as shown on the main list and in PDF file names.
@@ -458,7 +462,7 @@ applyTheme(document.documentElement.dataset.theme || 'auto');
 
 // ---------- report a problem ----------
 // The address is set in config.js.
-const APP_VERSION = 'v7';
+const APP_VERSION = 'v8';
 function bugLink() {
   const where = current ? `${FORMS[formOf(current)].name} form` : 'Surveys list';
   const body = ['What happened?', '', '', 'What were you trying to do?', '', '', '---',
