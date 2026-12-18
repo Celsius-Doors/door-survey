@@ -76,7 +76,7 @@ function close() {
 async function showList() {
   state.view = 'list';
   $('catTitle').textContent = 'Catalogues';
-  $('catBack').hidden = true; $('catTools').hidden = true;
+  $('catBack').hidden = true; $('catTools').hidden = true; $('catOffline').hidden = true;
   const body = $('catBody');
   body.replaceChildren(el('p', { class: 'catnote', textContent: 'Loading…' }));
   await loadShared();
@@ -128,6 +128,25 @@ async function openCatalogue(c) {
     return;
   }
   drawPages();
+  offlineButton();
+}
+
+// "Save offline" keeps a full copy of a website catalogue on this device for use with no signal.
+const CATS = 'catalogues-v1';
+async function offlineButton() {
+  const btn = $('catOffline'), c = state.cat;
+  if (!c?.shared || !('caches' in window)) { btn.hidden = true; return; }
+  const url = new URL(c.file, location.href).href;
+  const saved = !!(await (await caches.open(CATS)).match(url));
+  btn.hidden = false; btn.disabled = false;
+  btn.textContent = saved ? 'Saved offline ✓' : 'Save offline';
+  btn.onclick = async () => {
+    const cache = await caches.open(CATS);
+    if (saved) { await cache.delete(url); return offlineButton(); }
+    btn.disabled = true; btn.textContent = 'Saving…';
+    try { await cache.add(url); } catch (e) { console.error(e); btn.textContent = 'Could not save'; btn.disabled = false; return; }
+    offlineButton();
+  };
 }
 
 // Draws placeholder boxes for every page, then renders each one as it scrolls into view.

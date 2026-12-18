@@ -551,7 +551,7 @@ showBackupNote();
 
 // ---------- report a problem ----------
 // The address is set in config.js.
-const APP_VERSION = 'v11';
+const APP_VERSION = 'v12';
 function bugLink() {
   const where = current ? `${FORMS[formOf(current)].name} form` : 'Surveys list';
   const body = ['What happened?', '', '', 'What were you trying to do?', '', '', '---',
@@ -578,7 +578,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) save(
 const startId = location.hash.startsWith('#s-') ? location.hash.slice(3) : null;
 startId ? openSurvey(startId) : showList();
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1')) {
   navigator.serviceWorker.register('sw.js').catch(e => console.warn('No offline support', e));
 }
 
