@@ -25,6 +25,7 @@
   <div class="trail">
     <span id="saved" class="saved" aria-live="polite"></span>
     <button id="exportBtn" class="navbtn bold" hidden>Export</button>
+    <button id="catBtn" class="navbtn catbtn" aria-label="Catalogues" aria-pressed="false" title="Catalogues"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C6.5 4 9.5 4 12 5.5v14c-2.5-1.5-5.5-1.5-8 0z"/><path d="M20 5.5C17.5 4 14.5 4 12 5.5v14c2.5-1.5 5.5-1.5 8 0z"/></svg><span>Catalogues</span></button>
     <button id="themeBtn" class="navbtn" aria-label="Appearance"></button>
   </div>
 </header>
@@ -57,6 +58,21 @@
   <div class="group"><a class="addrow bug" href="#" data-bug>Report a problem</a></div>
 </main>
 
+<aside id="catPanel" class="catpanel" hidden aria-label="Catalogues">
+  <div class="cathead">
+    <button id="catBack" class="navbtn back" hidden><svg viewBox="0 0 13 21" aria-hidden="true"><path d="M11 2 2.5 10.5 11 19"/></svg>All</button>
+    <h2 id="catTitle">Catalogues</h2>
+    <button id="catClose" class="navbtn bold">Done</button>
+  </div>
+  <div id="catTools" class="cattools" hidden>
+    <label class="searchfield"><input id="catFind" type="search" enterkeyhint="search" placeholder="Find a part number or word" aria-label="Find in catalogue"></label>
+    <span id="catPage" class="catpagecount"></span>
+    <button id="catZoomOut" class="navbtn" aria-label="Zoom out">−</button>
+    <button id="catZoomIn" class="navbtn" aria-label="Zoom in">+</button>
+  </div>
+  <div id="catBody" class="catbody"></div>
+</aside>
+
 <dialog id="dlg">
   <form method="dialog">
     <h2 id="dlgTitle"></h2>
@@ -70,5 +86,6 @@
 <script src="pdf.js"></script>
 <script src="form-pdf.js"></script>
 <script src="app.js"></script>
+<script type="module" src="catalogues.js"></script>
 </body>
 </html>

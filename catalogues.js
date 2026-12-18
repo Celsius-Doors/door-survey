@@ -1,0 +1,220 @@
+// Catalogues panel: browse parts catalogue PDFs beside the survey you're working on.
+// Catalogues come from two places:
+//   - catalogues/catalogues.json on the website (shared with everyone who uses the app)
+//   - PDFs added on this device with "Add catalogue" (kept on this device only)
+import * as pdfjs from './lib/pdfjs/pdf.min.mjs';
+
+pdfjs.GlobalWorkerOptions.workerSrc = new URL('./lib/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
+const PDF_OPTS = {
+  cMapUrl: new URL('./lib/pdfjs/cmaps/', import.meta.url).href, cMapPacked: true,
+  standardFontDataUrl: new URL('./lib/pdfjs/standard_fonts/', import.meta.url).href,
+};
+
+const $ = id => document.getElementById(id);
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k in e) e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k);
+  return e;
+}
+
+// ---------- storage for catalogues added on this device ----------
+let dbp = null;
+function db() {
+  dbp ||= new Promise((res, rej) => {
+    const r = indexedDB.open('door-survey-catalogues', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+async function tx(mode, fn) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction('files', mode), r = fn(t.objectStore('files'));
+    t.oncomplete = () => res(r?.result); t.onerror = () => rej(t.error);
+  });
+}
+const local = {
+  all: () => tx('readonly', s => s.getAll()),
+  put: v => tx('readwrite', s => s.put(v)),
+  del: id => tx('readwrite', s => s.delete(id)),
+};
+
+// ---------- state ----------
+const state = { view: 'list', cat: null, doc: null, zoom: 1, query: '' };
+let shared = [];
+let renderToken = 0;
+
+async function loadShared() {
+  try {
+    const r = await fetch('catalogues/catalogues.json', { cache: 'no-cache' });
+    const list = r.ok ? await r.json() : [];
+    shared = Array.isArray(list) ? list.filter(c => c && c.file).map(c => ({ id: 'web:' + c.file, title: String(c.title || c.file), group: String(c.group || ''), file: c.file, shared: true })) : [];
+  } catch (e) { shared = []; }
+}
+
+// ---------- panel ----------
+function open() {
+  document.body.classList.add('cat-open');
+  $('catPanel').hidden = false;
+  $('catBtn').setAttribute('aria-pressed', 'true');
+  if (state.view === 'list') showList();
+}
+function close() {
+  document.body.classList.remove('cat-open');
+  $('catPanel').hidden = true;
+  $('catBtn').setAttribute('aria-pressed', 'false');
+}
+
+async function showList() {
+  state.view = 'list';
+  $('catTitle').textContent = 'Catalogues';
+  $('catBack').hidden = true; $('catTools').hidden = true;
+  const body = $('catBody');
+  body.replaceChildren(el('p', { class: 'catnote', textContent: 'Loading…' }));
+  await loadShared();
+  let mine = [];
+  try { mine = (await local.all()).map(c => ({ id: c.id, title: c.title, group: 'On this device', local: true })); } catch (e) { /* ignore */ }
+  const q = state.query.trim().toLowerCase();
+  const all = [...shared, ...mine].filter(c => !q || (c.title + ' ' + c.group).toLowerCase().includes(q));
+  const groups = new Map();
+  for (const c of all) { const g = c.group || 'Catalogues'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
+
+  const search = el('label', { class: 'searchfield' }, el('input', { type: 'search', placeholder: 'Search catalogues', value: state.query, 'aria-label': 'Search catalogues',
+    oninput: e => { state.query = e.target.value; clearTimeout(search.t); search.t = setTimeout(showList, 250); } }));
+  const add = el('label', { class: 'addrow' }, 'Add a catalogue PDF from Files',
+    el('input', { type: 'file', accept: 'application/pdf,.pdf', multiple: true, onchange: async e => {
+      const files = [...e.target.files]; e.target.value = '';
+      for (const f of files) await local.put({ id: 'local:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: f.name.replace(/\.pdf$/i, ''), blob: f, added: Date.now() });
+      showList();
+    } }));
+  body.replaceChildren(search,
+    ...(all.length ? [...groups].flatMap(([g, items]) => [
+      el('h3', { class: 'grouphead', textContent: g }),
+      el('div', { class: 'group' }, items.map(c => el('div', { class: 'catrow' },
+        el('button', { type: 'button', class: 'catopen', onclick: () => openCatalogue(c) },
+          el('span', { class: 'catico', 'aria-hidden': 'true', textContent: 'PDF' }), el('span', { textContent: c.title })),
+        c.local ? el('button', { type: 'button', class: 'catdel', textContent: 'Remove', 'aria-label': `Remove ${c.title}`, onclick: async () => {
+          await local.del(c.id); showList(); } }) : null)))])
+      : [el('p', { class: 'catnote', textContent: q ? 'No catalogues match.' : 'No catalogues yet.' })]),
+    el('h3', { class: 'grouphead', textContent: 'Add' }),
+    el('div', { class: 'group' }, add),
+    el('p', { class: 'groupfoot', textContent: 'Catalogues you add here stay on this device.' }));
+}
+
+async function openCatalogue(c) {
+  state.view = 'doc'; state.cat = c; state.zoom = 1;
+  $('catTitle').textContent = c.title;
+  $('catBack').hidden = false; $('catTools').hidden = false;
+  $('catFind').value = '';
+  const body = $('catBody');
+  body.replaceChildren(el('p', { class: 'catnote', textContent: 'Opening…' }));
+  try {
+    let src;
+    if (c.local) { const rec = await tx('readonly', s => s.get(c.id)); src = { data: new Uint8Array(await rec.blob.arrayBuffer()) }; }
+    else src = { url: new URL(c.file, location.href).href };
+    state.doc?.destroy?.();
+    state.doc = await pdfjs.getDocument({ ...src, ...PDF_OPTS }).promise;
+  } catch (e) {
+    console.error(e);
+    body.replaceChildren(el('p', { class: 'catnote', textContent: 'This catalogue could not be opened. If you are offline, open it once with signal so it is saved for next time.' }));
+    return;
+  }
+  drawPages();
+}
+
+// Draws placeholder boxes for every page, then renders each one as it scrolls into view.
+async function drawPages(scrollTo) {
+  const token = ++renderToken, doc = state.doc, body = $('catBody');
+  const first = await doc.getPage(1);
+  const base = first.getViewport({ scale: 1 });
+  const width = (body.clientWidth - 24) * state.zoom;
+  const pages = el('div', { class: 'catpages' });
+  const slots = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const slot = el('div', { class: 'catpage', 'data-n': n, style: `width:${width}px;height:${width * base.height / base.width}px` },
+      el('span', { class: 'pnum', textContent: `${n} / ${doc.numPages}` }));
+    slots.push(slot); pages.append(slot);
+  }
+  body.replaceChildren(pages);
+  $('catPage').textContent = `${doc.numPages} pages`;
+  const obs = new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting && !e.target.dataset.done && token === renderToken) {
+      e.target.dataset.done = '1';
+      renderPage(doc, +e.target.dataset.n, e.target, width, token);
+    }
+  }, { root: body, rootMargin: '600px 0px' });
+  slots.forEach(s => obs.observe(s));
+  state.obs?.disconnect(); state.obs = obs;
+  if (scrollTo) slots[scrollTo - 1]?.scrollIntoView();
+}
+
+async function renderPage(doc, n, slot, width, token) {
+  const page = await doc.getPage(n);
+  if (token !== renderToken) return;
+  const vp1 = page.getViewport({ scale: 1 });
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const vp = page.getViewport({ scale: width / vp1.width * dpr });
+  const canvas = el('canvas', { width: Math.floor(vp.width), height: Math.floor(vp.height) });
+  canvas.style.width = width + 'px';
+  await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+  if (token === renderToken) slot.prepend(canvas);
+}
+
+function currentPage() {
+  const body = $('catBody'), top = body.getBoundingClientRect().top;
+  for (const p of body.querySelectorAll('.catpage')) if (p.getBoundingClientRect().bottom > top + 40) return +p.dataset.n;
+  return 1;
+}
+
+function zoom(f) {
+  if (!state.doc) return;
+  const keep = currentPage();
+  state.zoom = Math.min(4, Math.max(0.5, state.zoom * f));
+  drawPages(keep);
+}
+
+// Finds pages whose text contains the search words, e.g. a part number.
+async function find(q) {
+  const doc = state.doc; if (!doc || !q.trim()) return drawPages(currentPage());
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const body = $('catBody');
+  const list = el('div', { class: 'group' });
+  const status = el('p', { class: 'catnote', textContent: 'Searching…' });
+  body.replaceChildren(status, list);
+  const token = ++renderToken;
+  let hits = 0;
+  for (let n = 1; n <= doc.numPages; n++) {
+    if (token !== renderToken) return;
+    const text = (await (await doc.getPage(n)).getTextContent()).items.map(i => i.str).join(' ');
+    const low = text.toLowerCase();
+    if (words.every(w => low.includes(w))) {
+      hits++;
+      const i = low.indexOf(words[0]);
+      const snip = text.slice(Math.max(0, i - 40), i + 80).replace(/\s+/g, ' ').trim();
+      list.append(el('button', { type: 'button', class: 'catopen', onclick: () => drawPages(n) },
+        el('span', { class: 'catico', textContent: String(n) }), el('span', { textContent: snip || `Page ${n}` })));
+    }
+    if (n % 10 === 0) status.textContent = `Searching… page ${n} of ${doc.numPages}`;
+  }
+  status.textContent = hits ? `Found on ${hits} page${hits > 1 ? 's' : ''}. Tap one to open it.` : 'Not found in this catalogue. Scanned catalogues may have no searchable text.';
+}
+
+// ---------- wiring ----------
+$('catBtn').addEventListener('click', () => ($('catPanel').hidden ? open() : close()));
+$('catClose').addEventListener('click', close);
+$('catBack').addEventListener('click', () => { state.doc?.destroy?.(); state.doc = null; renderToken++; showList(); });
+$('catZoomIn').addEventListener('click', () => zoom(1.25));
+$('catZoomOut').addEventListener('click', () => zoom(0.8));
+$('catFind').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); find(e.target.value); } });
+$('catFind').addEventListener('search', e => { if (!e.target.value) drawPages(1); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('catPanel').hidden && !document.querySelector('dialog[open]')) close(); });
+let resizeT;
+addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (state.view === 'doc' && state.doc && !$('catPanel').hidden) drawPages(currentPage()); }, 300); });
