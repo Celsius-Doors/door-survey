@@ -61,19 +61,69 @@ async function loadShared() {
 }
 
 // ---------- panel ----------
-function open() {
+// The side panel shows either Catalogues or Websites, each opened from its own button in the top bar.
+let tab = 'cat';
+function open(which = tab) {
   document.body.classList.add('cat-open');
   $('catPanel').hidden = false;
-  $('catBtn').setAttribute('aria-pressed', 'true');
-  if (state.view === 'list') showList();
+  if (which !== tab || state.view === 'list' || which === 'web') { tab = which; }
+  $('catBtn').setAttribute('aria-pressed', String(tab === 'cat'));
+  $('webBtn').setAttribute('aria-pressed', String(tab === 'web'));
+  $('catPanel').setAttribute('aria-label', tab === 'web' ? 'Websites' : 'Catalogues');
+  if (tab === 'web') showWebsites();
+  else if (state.view !== 'doc') showList();
+  else { $('catTitle').textContent = state.cat.title; $('catBack').hidden = false; $('catTools').hidden = false; drawPages(currentPage()); }
 }
 function close() {
   document.body.classList.remove('cat-open');
   $('catPanel').hidden = true;
   $('catBtn').setAttribute('aria-pressed', 'false');
+  $('webBtn').setAttribute('aria-pressed', 'false');
+}
+
+// ---------- websites ----------
+// Shared sites come from websites.json; sites added in the app are kept on this device.
+const myWebsites = () => { try { return JSON.parse(localStorage.getItem('websites') || '[]'); } catch (e) { return []; } };
+const saveMyWebsites = list => { try { localStorage.setItem('websites', JSON.stringify(list)); } catch (e) { /* ignore */ } };
+const safeUrl = u => { try { const x = new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch (e) { return null; } };
+
+async function showWebsites() {
+  $('catTitle').textContent = 'Websites';
+  $('catBack').hidden = true; $('catTools').hidden = true; $('catOffline').hidden = true;
+  let shared = [];
+  try { const r = await fetch('websites.json', { cache: 'no-cache' }); shared = r.ok ? await r.json() : []; } catch (e) { /* offline */ }
+  if (tab !== 'web') return;
+  const mine = myWebsites().map((w, i) => ({ ...w, group: 'Added on this device', mine: i }));
+  const all = [...(Array.isArray(shared) ? shared : []), ...mine].map(w => ({ ...w, href: safeUrl(String(w.url || '')) })).filter(w => w.href);
+  const groups = new Map();
+  for (const w of all) { const g = String(w.group || 'Websites'); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(w); }
+  const name = el('input', { type: 'text', placeholder: 'Name', 'aria-label': 'Website name' });
+  const addr = el('input', { type: 'url', placeholder: 'Address, e.g. example.co.uk', 'aria-label': 'Website address', autocapitalize: 'off', inputMode: 'url' });
+  const add = el('form', { class: 'group webadd', onsubmit: e => {
+    e.preventDefault();
+    const href = safeUrl(addr.value.trim());
+    if (!href) { addr.focus(); addr.setCustomValidity('Enter a web address'); addr.reportValidity(); return; }
+    saveMyWebsites([...myWebsites(), { title: name.value.trim() || new URL(href).hostname, url: href }]);
+    showWebsites();
+  } }, el('label', { class: 'frow' }, el('span', { textContent: 'Name' }), name),
+     el('label', { class: 'frow' }, el('span', { textContent: 'Address' }), addr),
+     el('button', { type: 'submit', class: 'addrow', textContent: 'Add website' }));
+  addr.addEventListener('input', () => addr.setCustomValidity(''));
+  $('catBody').replaceChildren(
+    ...[...groups].flatMap(([g, items]) => [
+      el('h3', { class: 'grouphead', textContent: g }),
+      el('div', { class: 'group' }, items.map(w => el('div', { class: 'catrow' },
+        el('a', { class: 'catopen', href: w.href, target: '_blank', rel: 'noopener' },
+          el('span', { class: 'webico', 'aria-hidden': 'true', textContent: String(w.title || '?').trim().charAt(0).toUpperCase() }),
+          el('span', { class: 'webtxt' }, el('span', { textContent: String(w.title || w.href) }), el('small', { textContent: new URL(w.href).hostname.replace(/^www\./, '') }))),
+        w.mine !== undefined ? el('button', { type: 'button', class: 'catdel', textContent: 'Remove', 'aria-label': `Remove ${w.title}`,
+          onclick: () => { const l = myWebsites(); l.splice(w.mine, 1); saveMyWebsites(l); showWebsites(); } }) : null)))]),
+    el('h3', { class: 'grouphead', textContent: 'Add a website' }), add,
+    el('p', { class: 'groupfoot', textContent: 'Websites open in a browser window over the app. Tap Done there to come back to your survey. Sites you add here stay on this device.' }));
 }
 
 async function showList() {
+  if (tab !== 'cat') return showWebsites();
   state.view = 'list';
   $('catTitle').textContent = 'Catalogues';
   $('catBack').hidden = true; $('catTools').hidden = true; $('catOffline').hidden = true;
@@ -275,7 +325,8 @@ async function find(q) {
 }
 
 // ---------- wiring ----------
-$('catBtn').addEventListener('click', () => ($('catPanel').hidden ? open() : close()));
+$('catBtn').addEventListener('click', () => ($('catPanel').hidden || tab !== 'cat' ? open('cat') : close()));
+$('webBtn').addEventListener('click', () => ($('catPanel').hidden || tab !== 'web' ? open('web') : close()));
 $('catClose').addEventListener('click', close);
 $('catBack').addEventListener('click', () => { state.doc?.destroy?.(); state.doc = null; renderToken++; showList(); });
 $('catZoomIn').addEventListener('click', () => zoom(1.25));

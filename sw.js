@@ -1,8 +1,8 @@
 // Keeps the app working with no signal. Bump VERSION whenever any file changes.
-const VERSION = 'survey-v14';
+const VERSION = 'survey-v15';
 // Catalogues saved for offline use live in their own cache, kept across app updates.
 const CATS = 'catalogues-v1';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'forms.js', 'pdf.js', 'form-pdf.js', 'catalogues.js', 'lib/pdfjs/pdf.min.mjs', 'lib/pdfjs/pdf.worker.min.mjs', 'logo.jpg', 'logo.png',
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'forms.js', 'pdf.js', 'form-pdf.js', 'catalogues.js', 'websites.json', 'lib/pdfjs/pdf.min.mjs', 'lib/pdfjs/pdf.worker.min.mjs', 'logo.jpg', 'logo.png',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
