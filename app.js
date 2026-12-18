@@ -78,25 +78,50 @@ async function showList() {
   for (const s of all) counts[formOf(s)] = (counts[formOf(s)] || 0) + 1;
   $('filters').replaceChildren(...['', ...FORM_ORDER].map(f => el('button', {
     type: 'button', 'aria-pressed': String(filter === f),
-    textContent: f ? `${FORMS[f].name} (${counts[f] || 0})` : `All (${all.length})`,
+    textContent: f ? FORMS[f].short : 'All',
+    title: f ? `${FORMS[f].name} (${counts[f] || 0})` : `All (${all.length})`,
     onclick: () => { filter = f; showList(); } })));
   const q = $('search').value.trim().toLowerCase();
   const shown = all.filter(s => (!filter || formOf(s) === filter) &&
     (!q || [s.client, s.site, s.reference, s.contact].join(' ').toLowerCase().includes(q)));
   const list = $('list');
   if (!shown.length) {
-    list.replaceChildren(el('p', { class: 'empty', textContent: all.length ? 'No surveys match.' : 'No surveys yet. Tap New survey to start one.' }));
+    list.replaceChildren(all.length
+      ? el('div', { class: 'emptybox' }, el('b', { textContent: 'No results' }), 'Try a different search or form type.')
+      : el('div', { class: 'emptybox' }, el('b', { textContent: 'No surveys yet' }), 'Tap New survey to start one.'));
     return;
   }
-  list.replaceChildren(...shown.map(s => el('div', { class: 'item' },
-    el('button', { class: 'open', onclick: () => openSurvey(s.id) },
-      el('span', { class: 'badge f-' + formOf(s), textContent: FORMS[formOf(s)].name }),
-      el('b', { textContent: surveyName(s) }),
-      el('small', { textContent: [fmtDate(s.date), s.photos?.length ? `${s.photos.length} photo${s.photos.length > 1 ? 's' : ''}` : ''].filter(Boolean).join('  ·  ') })),
-    el('div', { class: 'acts' },
-      el('button', { textContent: 'Copy', title: 'Start a new survey from this one', onclick: () => duplicate(s) }),
-      el('button', { textContent: 'Delete', onclick: () => remove(s) })))));
+  // Group by when they were last changed, like Notes and Files.
+  const day = 864e5, start = new Date(); start.setHours(0, 0, 0, 0);
+  const bucket = t => t >= +start ? 'Today' : t >= start - day ? 'Yesterday' : t >= start - 7 * day ? 'Previous 7 days'
+    : t >= start - 30 * day ? 'Previous 30 days' : new Date(t).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  const groups = new Map();
+  for (const s of shown) { const k = bucket(s.updated); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
+  const chev = () => { const d = el('span'); d.innerHTML = '<svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5 7.5 7.5 1.5 13.5"/></svg>'; return d.firstChild; };
+  list.replaceChildren(...[...groups].flatMap(([title, items]) => [
+    el('h2', { class: 'grouphead', textContent: title }),
+    el('div', { class: 'group' }, items.map(s => {
+      const f = formOf(s);
+      const icon = el('span', { class: 'ficon f-' + f }); icon.innerHTML = FORM_ICONS[f]; // fixed markup
+      return el('div', { class: 'row' },
+        el('button', { class: 'open', onclick: () => openSurvey(s.id) }, icon,
+          el('span', {}, el('span', { class: 't', textContent: surveyName(s) }),
+            el('span', { class: 's', textContent: [FORMS[f].name, fmtDate(s.date), s.photos?.length ? `${s.photos.length} photo${s.photos.length > 1 ? 's' : ''}` : ''].filter(Boolean).join('  ·  ') })),
+          chev()),
+        el('button', { class: 'more', 'aria-label': 'More actions', textContent: '⋯', onclick: async () => {
+          const act = await ask(surveyName(s), '', [['Copy into a form…', 'copy', 'plain pick'], ['Delete', 'delete', 'danger pick'], ['Cancel', null, 'ghost']]);
+          if (act === 'copy') duplicate(s); else if (act === 'delete') remove(s);
+        } }));
+    }))]));
 }
+
+// Small white glyphs for each form's coloured icon.
+const FORM_ICONS = {
+  roller: '<svg viewBox="0 0 24 24"><path d="M4 5h16M5.5 9h13M5.5 12.5h13M5.5 16h13M5.5 19.5h13M5.5 5v15M18.5 5v15"/></svg>',
+  sectional: '<svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="1"/><path d="M4.5 8.25h15M4.5 12h15M4.5 15.75h15"/></svg>',
+  topend: '<svg viewBox="0 0 24 24"><path d="M3.5 6v14M20.5 6v14M3.5 9h17"/><circle cx="12" cy="9" r="3.2"/></svg>',
+  general: '<svg viewBox="0 0 24 24"><rect x="5.5" y="5" width="13" height="16" rx="2"/><path d="M9 5V3.8h6V5M8.5 10h7M8.5 13.5h7M8.5 17h4"/></svg>',
+};
 
 // Client - Reference - Site address, as shown on the main list and in PDF file names.
 const surveyName = s => [s.client, s.reference, s.site].map(v => (v || '').trim()).filter(Boolean).join(' - ') || 'Untitled survey';

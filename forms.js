@@ -88,7 +88,7 @@ const DIAGRAMS = {
 // spec.right: [row, key, PDF label, options list or null, rows tall (1 or 2)]
 const FORMS = {
   roller: {
-    name: 'Roller shutter', pdfTitle: 'NEW ROLLER SHUTTER DOOR FORM', parts: 13, access: 'Access equipment required',
+    name: 'Roller shutter', short: 'Roller', pdfTitle: 'NEW ROLLER SHUTTER DOOR FORM', parts: 13, access: 'Access equipment required',
     diagram: 'roller', meas: [['sow', 'SOW'], ['soh', 'SOH'], ['maxA', 'Max A'], ['maxB', 'Max B'], ['maxC', 'Max C']],
     spec: {
       left: [['colour', 'Finished Colour of Door', 'colour'], ['canopy', 'Canopy / Fascia / Motor C', 'canopy'],
@@ -100,7 +100,7 @@ const FORMS = {
         [6, 'doorParts', 'Additional Door Parts', null, 2]],
     } },
   sectional: {
-    name: 'Sectional overhead', pdfTitle: 'NEW SECTIONAL OVERHEAD DOOR FORM', parts: 10, access: 'Access equipment required',
+    name: 'Sectional overhead', short: 'Sectional', pdfTitle: 'NEW SECTIONAL OVERHEAD DOOR FORM', parts: 10, access: 'Access equipment required',
     diagram: 'sectional', meas: [['sow', 'SOW'], ['soh', 'SOH'], ['maxA', 'Max A'], ['maxB', 'Max B'], ['cls', 'CLS'], ['maxD', 'Max D']],
     spec: {
       left: [['track', 'Track Configuration', 'track'], ['pitch', 'Pitch of Top Tracks', 'pitch'],
@@ -112,7 +112,7 @@ const FORMS = {
         [6, 'doorParts', 'Additional Door Parts', null, 2]],
     } },
   topend: {
-    name: 'Top end conversion', pdfTitle: 'TOP END BARREL CONVERSION FORM', parts: 10, access: 'Access equipment required',
+    name: 'Top end conversion', short: 'Top end', pdfTitle: 'TOP END BARREL CONVERSION FORM', parts: 10, access: 'Access equipment required',
     diagram: 'topend', meas: [['mA', 'A'], ['mB', 'B'], ['mC', 'C'], ['mD', 'D'], ['mE', 'E'], ['mF', 'F']],
     spec: {
       left: [['clearHeight', 'Clear Opening Height', null, 'mm'], ['fflEndplate', 'FFL to Top of Endplate', null, 'mm'],
@@ -123,7 +123,7 @@ const FORMS = {
         [4, 'steelwork', 'Additional Steelwork', null, 2], [6, 'doorParts', 'Additional Door Parts', null, 2]],
     } },
   general: {
-    name: 'General survey', pdfTitle: 'SURVEY / SKETCH / QUOTE FORM', parts: 13, access: 'Access required',
+    name: 'General survey', short: 'General', pdfTitle: 'SURVEY / SKETCH / QUOTE FORM', parts: 13, access: 'Access required',
     questions: [['investigated', 'Explain items / issues investigated.'], ['rootCause', 'What is the root cause of the problem?'],
       ['planned', 'Is this a planned maintenance remedial repair?']],
     sketch: true,

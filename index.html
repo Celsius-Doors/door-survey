@@ -24,12 +24,15 @@
 </header>
 
 <main id="listView">
-  <div class="listhead">
+  <div class="largetitle">
     <h1>Surveys</h1>
-    <button id="newBtn" class="primary">New survey</button>
+    <button id="newBtn" class="addbtn" aria-label="New survey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New survey</span></button>
   </div>
-  <input id="search" type="search" placeholder="Search client, site or reference" aria-label="Search surveys">
-  <div id="filters" class="chips filters" role="group" aria-label="Show form type"></div>
+  <label class="searchfield">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg>
+    <input id="search" type="search" placeholder="Search" aria-label="Search surveys">
+  </label>
+  <div id="filters" class="segmented" role="group" aria-label="Show form type"></div>
   <div id="list"></div>
 </main>
 
