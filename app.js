@@ -216,8 +216,10 @@ async function exportSelected() {
 // Anything else: a normal download.
 const canPickFile = 'showSaveFilePicker' in window, canPickFolder = 'showDirectoryPicker' in window;
 const isTouchApple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/i.test(navigator.userAgent);
 const SAVE_HINT = canPickFile ? 'Save to… lets you choose the folder, for example Google Drive.'
   : isTouchApple ? 'Save to… opens the share sheet: choose Save to Files, then Google Drive or another place.'
+  : isAndroid ? 'Save to… opens the share menu: choose Drive to save to Google Drive, or Files to pick a folder.'
   : 'Save to… downloads the PDF. To choose the folder each time, turn on "Ask where to save" in your browser settings.';
 async function writeTo(handle, file) { const w = await handle.createWritable(); await w.write(file); await w.close(); }
 async function saveFiles(files) {
@@ -233,7 +235,7 @@ async function saveFiles(files) {
       await ask('Saved', `${files.length} PDFs saved to ${dir.name}.`, [['OK', null]]);
       return;
     }
-    if (isTouchApple && navigator.canShare?.({ files })) { await navigator.share({ files }); return; }
+    if ((isTouchApple || isAndroid) && navigator.canShare?.({ files })) { await navigator.share({ files }); return; }
   } catch (e) {
     if (e.name === 'AbortError') return;
     console.error(e);
@@ -732,7 +734,7 @@ showBackupNote();
 
 // ---------- report a problem ----------
 // The address is set in config.js.
-const APP_VERSION = 'v25';
+const APP_VERSION = 'v26';
 function bugLink() {
   const where = current ? `${FORMS[formOf(current)].name} form` : 'Surveys list';
   const body = ['What happened?', '', '', 'What were you trying to do?', '', '', '---',
