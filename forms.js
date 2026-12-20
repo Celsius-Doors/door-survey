@@ -68,7 +68,7 @@ const labourFields = accessLabel => [
   ['addSurvey', 'Additional survey visit required', 'choice', 'yesNoNA'],
 ];
 // Keys carried over when a survey is copied into a different form.
-const SHARED_KEYS = ['client', 'contact', 'reference', 'site', 'completedBy', 'resp', 'notes',
+const SHARED_KEYS = ['client', 'contact', 'reference', 'site', 'completedBy', 'resp', 'works', 'notes',
   'engineers', 'siteHours', 'travelHours', 'maxHeight', 'access', 'hours', 'delCharges', 'induction', 'addSurvey'];
 
 // Diagrams: drawn the same way on screen (SVG) and in the PDF.

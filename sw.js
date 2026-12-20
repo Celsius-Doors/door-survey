@@ -1,5 +1,5 @@
 // Keeps the app working with no signal. Bump VERSION whenever any file changes.
-const VERSION = 'survey-v22';
+const VERSION = 'survey-v23';
 // Catalogues saved for offline use live in their own cache, kept across app updates.
 const CATS = 'catalogues-v1';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'forms.js', 'pdf.js', 'form-pdf.js', 'catalogues.js', 'websites.json', 'lib/pdfjs/pdf.min.mjs', 'lib/pdfjs/pdf.worker.min.mjs', 'logo.jpg', 'logo.png',

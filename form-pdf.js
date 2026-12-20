@@ -50,27 +50,39 @@ async function buildSurveyPdf(s) {
     pdf.text(txt, x + w / 2, 133.2, { size: 6.5, align: 'center' });
   }
 
+  // ----- Description of works -----
+  const worksBox = (y, h) => {
+    pdf.rect(25, y, 543, h, { stroke: LINE });
+    label('', 25, y, 72, h);
+    pdf.text('DESCRIPTION', 28, y + 9, { size: 6.5, bold: true, color: '#FFFFFF' });
+    pdf.text('OF WORKS', 28, y + 17, { size: 6.5, bold: true, color: '#FFFFFF' });
+    pdf.wrap(s.works, 7.5, 462).slice(0, Math.floor((h - 3) / 9)).forEach((t, i) => pdf.text(t, 101, y + 9 + i * 9, { size: 7.5 }));
+  };
+
   if (form.sections) {
-    drawHinge(pdf, s, form, label, value);
+    drawHinge(pdf, s, form, label, value, worksBox);
     await drawPhotos(pdf, s, logo);
     return pdf.output();
   }
 
+  worksBox(143, 21);
+  const N = 170; // top of the notes box
+
   // ----- Notes -----
-  label('NOTES', 25, 146, 57);
-  pdf.rect(25, 146, 543, 44, { stroke: LINE });
+  label('NOTES', 25, N, 57);
+  pdf.rect(25, N, 543, 44, { stroke: LINE });
   for (let i = 0; i < 3; i++) {
-    const y = 157 + i * 11;
+    const y = N + 11 + i * 11;
     pdf.line(25, y, 568, y, { color: FAINT, lw: 0.4 });
     pdf.text(String(i + 1), 31, y + 8.5, { size: 6, color: '#808080' });
     pdf.text(s.notes?.[i], 46, y + 8.5, { size: 8, maxW: 518 });
   }
-  pdf.line(42, 157, 42, 190, { lw: 0.6 });
-  let y = 200;
+  pdf.line(42, N + 11, 42, N + 44, { lw: 0.6 });
+  let y = N + 52;
 
   // ----- Questions (general survey) -----
   if (form.questions) {
-    y = 190;
+    y = N + 44;
     for (const [key, q] of form.questions) {
       pdf.rect(25, y, 543, 22, { stroke: LINE });
       pdf.text(q, 28, y + 8, { size: 6.5 });
@@ -78,7 +90,7 @@ async function buildSurveyPdf(s) {
       pdf.text(s[key], 28, y + 19.5, { size: 8, maxW: 537 });
       y += 22;
     }
-    y += 10;
+    y += 6;
   }
 
   // ----- Engineers / access -----
@@ -93,19 +105,20 @@ async function buildSurveyPdf(s) {
     const [lx, lw, vx, vw] = cols[c];
     label(l, lx, y + r * 11, lw); value(v, vx, y + r * 11, vw);
   }));
-  y += 43;
+  y += 39;
 
-  // ----- Parts -----
-  const pr = 10.5, rows = form.parts;
+  // ----- Parts ----- (rows shrink a little if needed to fit above the diagram or sketch)
+  const rows = form.parts, limit = form.sketch ? SKETCH_BOX.y - 6 : 396;
+  const pr = Math.min(10.5, (limit - y - 11) / rows), ts = pr < 10 ? 7.5 : 8;
   label('Qty', 25, y, 42); label('Description / Part Number', 67, y, 379); label('Notes', 446, y, 122);
   y += 11;
   pdf.rect(25, y, 543, pr * rows, { stroke: LINE });
   for (let i = 0; i < rows; i++) {
     const ry = y + i * pr, p = s.parts?.[i] || {};
     if (i) pdf.line(25, ry, 568, ry, { color: FAINT, lw: 0.4 });
-    pdf.text(p.qty, 28, ry + 8, { size: 8, maxW: 37 });
-    pdf.text(p.desc, 70, ry + 8, { size: 8, maxW: 372 });
-    pdf.text(p.notes, 449, ry + 8, { size: 8, maxW: 116 });
+    pdf.text(p.qty, 28, ry + pr - 2.5, { size: ts, maxW: 37 });
+    pdf.text(p.desc, 70, ry + pr - 2.5, { size: ts, maxW: 372 });
+    pdf.text(p.notes, 449, ry + pr - 2.5, { size: ts, maxW: 116 });
   }
   pdf.line(67, y, 67, y + pr * rows); pdf.line(446, y, 446, y + pr * rows);
 
@@ -150,7 +163,7 @@ function drawLowerHalf(pdf, s, form, label, value) {
 }
 
 // Aluminium hinge door: two columns like the hinge door site survey sheet.
-function drawHinge(pdf, s, form, label, value) {
+function drawHinge(pdf, s, form, label, value, worksBox) {
   const DARK = '#4D4D4D';
   // Tall labels read from the top, like the paper form.
   const tall = (t, x, y, w, h) => { if (h <= 13) return label(t, x, y, w, h);
@@ -227,7 +240,9 @@ function drawHinge(pdf, s, form, label, value) {
   unitBox('Vision Width', s.visionW, 'mm', R, y, W / 2, 50); unitBox('Vision Height', s.visionH, 'mm', R + W / 2, y, W / 2, 50); y += 13;
 
   // ----- Additional comments, full width to the foot of the page -----
-  const cTop = Math.max(leftEnd, y) + 12, cH = 800 - cTop;
+  const wTop = Math.max(leftEnd, y) + 10;
+  worksBox(wTop, 39);
+  const cTop = wTop + 49, cH = 800 - cTop;
   bar('Additional Comments', L, cTop, 543);
   pdf.text('e.g. specific hardware', 568 - 5, cTop + 11, { size: 7, color: '#DDDDDD', align: 'right' });
   pdf.rect(L, cTop + 16, 543, cH - 16, { stroke: LINE, lw: 0.6 });

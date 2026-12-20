@@ -538,8 +538,9 @@ function renderForm() {
   const group = fields => el('div', { class: 'group' }, fields.map(field));
   // Forms with their own sections (hinge door) skip labour, parts and the spec table.
   const own = form.sections?.map(([title, a, b]) => [title, a === 'diagram' ? diagramSection(form, b) : group(a)]);
-  const sections = own ? [['Job details', group(JOB_FIELDS)], ...own, ['Site photos', photosSection()]] : [
+  const sections = own ? [['Job details', group(JOB_FIELDS)], ['Description of works', group([['works', 'Brief description of the work to be carried out', 'textarea']])], ...own, ['Site photos', photosSection()]] : [
     ['Job details', group(JOB_FIELDS)],
+    ['Description of works', group([['works', 'Brief description of the work to be carried out', 'textarea']])],
     ['Notes', group(NOTE_FIELDS)],
     form.questions && ['Investigation', group(form.questions.map(([k, q]) => [k, q, 'textarea']))],
     ['Labour and access', group(labourFields(form.access))],
@@ -702,7 +703,7 @@ showBackupNote();
 
 // ---------- report a problem ----------
 // The address is set in config.js.
-const APP_VERSION = 'v22';
+const APP_VERSION = 'v23';
 function bugLink() {
   const where = current ? `${FORMS[formOf(current)].name} form` : 'Surveys list';
   const body = ['What happened?', '', '', 'What were you trying to do?', '', '', '---',
