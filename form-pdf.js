@@ -122,9 +122,15 @@ async function buildSurveyPdf(s) {
   }
   pdf.line(67, y, 67, y + pr * rows); pdf.line(446, y, 446, y + pr * rows);
 
-  if (form.sketch) drawSketch(pdf, s.sketch);
+  // General survey: the sketch box only shows when something is drawn. With no sketch, the first
+  // photo takes its place; with neither, the space is left empty.
+  let firstPhoto = 0;
+  if (form.sketch) {
+    if (s.sketch?.some(st => st.pts?.length)) drawSketch(pdf, s.sketch);
+    else if (s.photos?.length && await drawPhotoIn(pdf, s.photos[0], 1, SKETCH_BOX.x, SKETCH_BOX.y, SKETCH_BOX.w, SKETCH_BOX.h - 16)) firstPhoto = 1;
+  }
   if (form.diagram) drawLowerHalf(pdf, s, form, label, value);
-  await drawPhotos(pdf, s, logo);
+  await drawPhotos(pdf, s, logo, firstPhoto);
   return pdf.output();
 }
 
@@ -271,10 +277,21 @@ function drawSketch(pdf, strokes) {
   }
 }
 
-// Photos: two per page after the form.
-async function drawPhotos(pdf, s, logo) {
+// One photo fitted into a box, with its caption underneath. Returns false if it could not be read.
+async function drawPhotoIn(pdf, p, n, x, y, w, h) {
+  try {
+    const img = await loadJpeg(p.blob);
+    const r = pdf.image(img, x, y, w, h);
+    pdf.rect(r.x, r.y, r.w, r.h, { stroke: FAINT, lw: 0.5 });
+    pdf.text(`Photo ${n}${p.caption ? ': ' + p.caption : ''}`, r.x, r.y + r.h + 11, { size: 9, maxW: w });
+    return true;
+  } catch (e) { return false; }
+}
+
+// Photos: two per page after the form, starting from photo number `from` (counted from 0).
+async function drawPhotos(pdf, s, logo, from = 0) {
   const photos = s.photos || [];
-  for (let i = 0; i < photos.length; i += 2) {
+  for (let i = from; i < photos.length; i += 2) {
     pdf.addPage();
     if (logo) pdf.image(logo, 27, 18, 134, 18);
     pdf.text('SITE PHOTOS', 568, 30, { size: 11, bold: true, align: 'right' });
