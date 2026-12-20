@@ -201,19 +201,48 @@ async function exportSelected() {
     return;
   } finally { btn.textContent = 'Export'; updateSelBar(); }
   const canShare = !!navigator.canShare?.({ files });
-  const pick = await ask(`${n} PDF${plural} ready`, '', canShare
-    ? [['Share (Mail, AirDrop…)', 'share', 'primary'], ['Download', 'save'], ['Cancel', null, 'ghost']]
-    : [['Download', 'save', 'primary'], ['Cancel', null, 'ghost']]);
+  const pick = await ask(`${n} PDF${plural} ready`, SAVE_HINT, canShare
+    ? [['Share (Mail, AirDrop…)', 'share', 'primary'], ['Save to…', 'save'], ['Cancel', null, 'ghost']]
+    : [['Save to…', 'save', 'primary'], ['Cancel', null, 'ghost']]);
   if (pick === 'share') {
     try { await navigator.share({ files, title: `${n} surveys` }); }
-    catch (e) { if (e.name !== 'AbortError') await ask('Sharing did not work', 'Try Download instead.', [['OK', null]]); }
-  } else if (pick === 'save') {
-    for (const f of files) {
-      const url = URL.createObjectURL(f);
-      el('a', { href: url, download: f.name }).click();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      await new Promise(r => setTimeout(r, 400)); // browsers drop downloads started all at once
+    catch (e) { if (e.name !== 'AbortError') await ask('Sharing did not work', 'Try Save to… instead.', [['OK', null]]); }
+  } else if (pick === 'save') await saveFiles(files);
+}
+
+// ---------- save to a place you choose ----------
+// Chrome and Edge on a Mac or PC: the normal Save dialog, so you can pick Google Drive or any folder.
+// iPad and iPhone: the share sheet, where "Save to Files" lets you pick Google Drive, iCloud Drive and so on.
+// Anything else: a normal download.
+const canPickFile = 'showSaveFilePicker' in window, canPickFolder = 'showDirectoryPicker' in window;
+const isTouchApple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const SAVE_HINT = canPickFile ? 'Save to… lets you choose the folder, for example Google Drive.'
+  : isTouchApple ? 'Save to… opens the share sheet: choose Save to Files, then Google Drive or another place.'
+  : 'Save to… downloads the PDF. To choose the folder each time, turn on "Ask where to save" in your browser settings.';
+async function writeTo(handle, file) { const w = await handle.createWritable(); await w.write(file); await w.close(); }
+async function saveFiles(files) {
+  try {
+    if (files.length === 1 && canPickFile) {
+      const h = await showSaveFilePicker({ suggestedName: files[0].name, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] });
+      await writeTo(h, files[0]);
+      return;
     }
+    if (files.length > 1 && canPickFolder) {
+      const dir = await showDirectoryPicker({ mode: 'readwrite' });
+      for (const f of files) await writeTo(await dir.getFileHandle(f.name, { create: true }), f);
+      await ask('Saved', `${files.length} PDFs saved to ${dir.name}.`, [['OK', null]]);
+      return;
+    }
+    if (isTouchApple && navigator.canShare?.({ files })) { await navigator.share({ files }); return; }
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    console.error(e);
+  }
+  for (const f of files) {
+    const url = URL.createObjectURL(f);
+    el('a', { href: url, download: f.name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (files.length > 1) await new Promise(r => setTimeout(r, 400)); // browsers drop downloads started all at once
   }
 }
 
@@ -577,16 +606,16 @@ async function exportPdf() {
 
   const file = new File([blob], fileName(current), { type: 'application/pdf' });
   const canShare = !!navigator.canShare?.({ files: [file] });
-  const buttons = [['Preview', 'view'], ['Save', 'save']];
+  const buttons = [['Preview', 'view'], ['Save to…', 'save']];
   if (canShare) buttons.push(['Share (Mail, AirDrop…)', 'share', 'primary']);
   // A second tap is needed: Safari only opens the share sheet straight after a tap.
-  const pick = await ask('PDF ready', file.name, buttons);
+  const pick = await ask('PDF ready', `${file.name}\n${SAVE_HINT}`, buttons);
   const url = URL.createObjectURL(file);
   if (pick === 'share') {
     try { await navigator.share({ files: [file], title: file.name }); }
     catch (e) { if (e.name !== 'AbortError') await ask('Sharing did not work', 'Use Save instead, then share it from Files.', [['OK', null]]); }
   } else if (pick === 'save') {
-    el('a', { href: url, download: file.name }).click();
+    await saveFiles([file]);
   } else if (pick === 'view') {
     window.open(url, '_blank');
   }
@@ -703,7 +732,7 @@ showBackupNote();
 
 // ---------- report a problem ----------
 // The address is set in config.js.
-const APP_VERSION = 'v24';
+const APP_VERSION = 'v25';
 function bugLink() {
   const where = current ? `${FORMS[formOf(current)].name} form` : 'Surveys list';
   const body = ['What happened?', '', '', 'What were you trying to do?', '', '', '---',

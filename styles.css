@@ -294,3 +294,4 @@ body.selecting main { padding-bottom: 90px; }
 
 #recent .row .open { grid-column: 1 / -1; padding-right: 16px; }
 #homeView .tiles { margin-top: 16px; }
+dialog p { white-space: pre-line; }
