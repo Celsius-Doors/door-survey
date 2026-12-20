@@ -18,7 +18,7 @@
 <body>
 <header class="bar">
   <div class="lead">
-    <button id="back" class="navbtn back" hidden><svg viewBox="0 0 13 21" aria-hidden="true"><path d="M11 2 2.5 10.5 11 19"/></svg>Surveys</button>
+    <button id="back" class="navbtn back" hidden><svg viewBox="0 0 13 21" aria-hidden="true"><path d="M11 2 2.5 10.5 11 19"/></svg><span id="backTxt">Surveys</span></button>
     <img src="logo.png" alt="Celsius Doors" class="logo" id="logo">
   </div>
   <div id="formName" class="formname" aria-hidden="true"></div>
@@ -32,7 +32,20 @@
   </div>
 </header>
 
-<main id="listView">
+<main id="homeView" hidden>
+  <div class="largetitle"><h1>Door Surveys<span class="sub" id="homeSub">Celsius Doors</span></h1></div>
+  <div class="tiles">
+    <button type="button" class="tile" data-go="surveys"><span class="tico t-surveys"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="18" rx="2"/><path d="M9 3.5h6v3H9zM8.5 11h7M8.5 14.5h7M8.5 18h4"/></svg></span><b>Surveys</b><small id="homeCount"></small></button>
+    <button type="button" class="tile" data-go="cat"><span class="tico t-cat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C6.5 4 9.5 4 12 5.5v14c-2.5-1.5-5.5-1.5-8 0z"/><path d="M20 5.5C17.5 4 14.5 4 12 5.5v14c2.5-1.5 5.5-1.5 8 0z"/></svg></span><b>Catalogues</b><small>Parts catalogues</small></button>
+    <button type="button" class="tile" data-go="man"><span class="tico t-man"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 14.5h7M9 18h4"/></svg></span><b>Manuals</b><small>Controls and motors</small></button>
+    <button type="button" class="tile" data-go="web"><span class="tico t-web"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg></span><b>Websites</b><small>Suppliers and links</small></button>
+  </div>
+  <button type="button" class="newwide" id="homeNew"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New survey</button>
+  <h2 class="grouphead" id="recentHead" hidden>Recent surveys</h2>
+  <div class="group" id="recent"></div>
+</main>
+
+<main id="listView" hidden>
   <div class="largetitle">
     <h1>Surveys</h1>
     <span class="titlebtns"><button id="selectBtn" class="addbtn" type="button">Select</button>
@@ -72,7 +85,8 @@
   <div class="cathead">
     <button id="catBack" class="navbtn back" hidden><svg viewBox="0 0 13 21" aria-hidden="true"><path d="M11 2 2.5 10.5 11 19"/></svg>All</button>
     <h2 id="catTitle">Catalogues</h2>
-    <button id="catClose" class="navbtn bold">Done</button>
+    <span class="catright"><button id="catMin" class="navbtn catmin" aria-label="Minimise" title="Minimise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+    <button id="catClose" class="navbtn bold">Done</button></span>
   </div>
   <div id="catTools" class="cattools" hidden>
     <label class="searchfield"><input id="catFind" type="search" enterkeyhint="search" placeholder="Find part no. or word" aria-label="Find in catalogue"></label>
@@ -81,11 +95,26 @@
     <button id="catNext" class="navbtn" aria-label="Next match" hidden>›</button>
     <span id="catPage" class="catpagecount"></span>
     <button id="catOffline" class="navbtn catoffline" hidden></button>
+    <button id="catAddPart" class="navbtn catoffline" hidden>Add part</button>
     <button id="catZoomOut" class="navbtn" aria-label="Zoom out">−</button>
     <button id="catZoomIn" class="navbtn" aria-label="Zoom in">+</button>
   </div>
   <div id="catBody" class="catbody"></div>
+  <div id="catToast" class="cattoast" role="status" hidden></div>
+  <div id="catGrip" class="catgrip" aria-hidden="true"></div>
 </aside>
+
+<dialog id="partDlg">
+  <form method="dialog" id="partForm">
+    <h2>Add part to survey</h2>
+    <div class="group">
+      <label class="frow"><span>Qty</span><input id="pdQty" value="1" inputmode="decimal"></label>
+      <label class="frow"><span>Description / part no.</span><input id="pdDesc" placeholder="Description"></label>
+      <label class="frow"><span>Notes</span><input id="pdNotes" placeholder="Notes"></label>
+    </div>
+    <div class="dlgBtns"><button type="button" class="ghost" id="pdCancel">Cancel</button><button type="submit" class="primary" value="add">Add part</button></div>
+  </form>
+</dialog>
 
 <dialog id="dlg">
   <form method="dialog">

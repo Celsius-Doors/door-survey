@@ -69,10 +69,44 @@ const pickForm = (title, text) => ask(title, text,
 // ---------- list view ----------
 let current = null, saveTimer = null, filter = '';
 
+// Tells the Catalogues window when a survey opens or closes.
+let announced = false;
+function announce() { if (announced !== !!current) { announced = !!current; dispatchEvent(new Event('surveychange')); } }
+
+// ---------- home screen ----------
+async function showHome() {
+  current = null;
+  if (selecting) { selecting = false; selected.clear(); document.body.classList.remove('selecting'); $('selectBtn').textContent = 'Select'; $('newBtn').hidden = false; $('selBar').hidden = true; }
+  $('formView').hidden = true; $('listView').hidden = true; $('homeView').hidden = false;
+  $('back').hidden = true; $('exportBtn').hidden = true; $('saved').textContent = ''; $('formName').textContent = ''; $('logo').hidden = false;
+  if (location.hash) history.replaceState(null, '', location.pathname);
+  announce();
+  const all = (await store.all()).sort((a, b) => b.updated - a.updated);
+  $('homeCount').textContent = all.length ? `${all.length} saved` : 'None yet';
+  const recent = all.slice(0, 3);
+  $('recentHead').hidden = !recent.length;
+  $('recent').hidden = !recent.length;
+  $('recent').replaceChildren(...recent.map(s => {
+    const f = formOf(s);
+    const icon = el('span', { class: 'ficon f-' + f }); icon.innerHTML = FORM_ICONS[f]; // fixed markup
+    const chev = el('span'); chev.innerHTML = '<svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5 7.5 7.5 1.5 13.5"/></svg>';
+    return el('div', { class: 'row' }, el('button', { class: 'open', onclick: () => openSurvey(s.id) }, icon,
+      el('span', {}, el('span', { class: 't', textContent: surveyName(s) }),
+        el('span', { class: 's', textContent: [FORMS[f].name, fmtDate(s.date)].join('  ·  ') })), chev.firstChild));
+  }));
+}
+for (const t of document.querySelectorAll('#homeView .tile')) t.addEventListener('click', () => {
+  const go = t.dataset.go;
+  if (go === 'surveys') showList();
+  else document.getElementById({ cat: 'catBtn', man: 'manBtn', web: 'webBtn' }[go]).click();
+});
+$('homeNew').addEventListener('click', newSurvey);
+
 async function showList() {
   current = null;
-  $('formView').hidden = true; $('listView').hidden = false;
-  $('back').hidden = true; $('exportBtn').hidden = true; $('saved').textContent = ''; $('formName').textContent = ''; $('logo').hidden = false;
+  $('formView').hidden = true; $('homeView').hidden = true; $('listView').hidden = false;
+  $('back').hidden = false; $('backTxt').textContent = 'Home';
+  announce(); $('exportBtn').hidden = true; $('saved').textContent = ''; $('formName').textContent = ''; $('logo').hidden = false;
   if (location.hash) history.replaceState(null, '', location.pathname);
   const all = (await store.all()).sort((a, b) => b.updated - a.updated);
   const counts = {};
@@ -252,10 +286,11 @@ async function openSurvey(id) {
   if (!s) return showList();
   current = s;
   history.replaceState(null, '', '#s-' + id);
-  $('listView').hidden = true; $('formView').hidden = false;
-  $('back').hidden = false; $('exportBtn').hidden = false; $('saved').textContent = ''; $('logo').hidden = true;
+  $('listView').hidden = true; $('homeView').hidden = true; $('formView').hidden = false;
+  $('back').hidden = false; $('backTxt').textContent = 'Surveys'; $('exportBtn').hidden = false; $('saved').textContent = ''; $('logo').hidden = true;
   renderForm();
   scrollTo(0, 0);
+  announce();
 }
 
 function changed() {
@@ -667,7 +702,7 @@ showBackupNote();
 
 // ---------- report a problem ----------
 // The address is set in config.js.
-const APP_VERSION = 'v20';
+const APP_VERSION = 'v21';
 function bugLink() {
   const where = current ? `${FORMS[formOf(current)].name} form` : 'Surveys list';
   const body = ['What happened?', '', '', 'What were you trying to do?', '', '', '---',
@@ -692,7 +727,7 @@ $('selAll').addEventListener('click', () => {
 });
 $('selExport').addEventListener('click', exportSelected);
 $('selDelete').addEventListener('click', deleteSelected);
-$('back').addEventListener('click', async () => { await save(); showList(); });
+$('back').addEventListener('click', async () => { if (current) { await save(); showList(); } else showHome(); });
 $('exportBtn').addEventListener('click', exportPdf);
 $('search').addEventListener('input', showList);
 $('form').addEventListener('submit', e => e.preventDefault());
@@ -700,7 +735,7 @@ addEventListener('pagehide', save);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 
 const startId = location.hash.startsWith('#s-') ? location.hash.slice(3) : null;
-startId ? openSurvey(startId) : showList();
+startId ? openSurvey(startId) : showHome();
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1')) {
   // When a new version takes over, reload once so the latest screens show straight away.
@@ -716,6 +751,37 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   }).catch(e => console.warn('No offline support', e));
 }
 
-// Exposed for testing.
-window.__survey = { store, buildSurveyPdf, restore };
+// ---------- adding from Catalogues and Websites ----------
+// Puts a part into the parts list, or a line of text into the notes, of the survey that is open.
+// Returns where it went, for the message shown in the window, or null when no survey is open.
+function addToSurvey({ part, note }) {
+  if (!current) return null;
+  const form = FORMS[formOf(current)];
+  let where;
+  if (part && form.parts) {
+    current.parts ||= [];
+    const last = current.parts[current.parts.length - 1];
+    if (last && !last.qty && !last.desc && !last.notes) Object.assign(last, part);
+    else if (current.parts.length < form.parts) current.parts.push(part);
+    else note = [part.qty, part.desc, part.notes].filter(Boolean).join(' · ');
+    if (!note) where = 'parts';
+  } else if (part) note = [part.qty && part.qty + ' x', part.desc, part.notes].filter(Boolean).join(' ');
+  if (note) {
+    const append = (v, t) => (v ? v.replace(/\s+$/, '') + '\n' : '') + t;
+    if (form.sections) { current.comments = append(current.comments, note); where = 'additional comments'; }
+    else {
+      current.notes ||= ['', '', ''];
+      const i = [0, 1, 2].find(k => !current.notes[k]);
+      if (i !== undefined) { current.notes[i] = note; where = `note ${i + 1}`; }
+      else if (form.spec) { current.finalNotes = append(current.finalNotes, note); where = 'notes'; }
+      else { current.notes[2] = current.notes[2] + '; ' + note; where = 'note 3'; }
+    }
+  }
+  const y = scrollY;
+  changed(); renderForm(); scrollTo(0, y);
+  return where;
+}
+
+// Exposed for the Catalogues window, and for testing.
+window.__survey = { store, buildSurveyPdf, restore, addToSurvey, hasSurvey: () => !!current, surveyTitle: () => current ? surveyName(current) : '' };
 }

@@ -71,6 +71,8 @@ let tab = 'cat';
 function open(which = tab) {
   document.body.classList.add('cat-open');
   $('catPanel').hidden = false;
+  $('catPanel').classList.remove('min');
+  placeWindow();
   if (which !== tab) { state.query = ''; state.folder = ''; }
   tab = which;
   $('catBtn').setAttribute('aria-pressed', String(tab === 'cat'));
@@ -79,8 +81,86 @@ function open(which = tab) {
   $('catPanel').setAttribute('aria-label', tab === 'web' ? 'Websites' : KINDS[tab].title);
   if (tab === 'web') showWebsites();
   else if (state.view !== 'doc' || state.cat?.kind !== tab) showList();
-  else { $('catTitle').textContent = state.cat.title; $('catBack').hidden = false; $('catTools').hidden = false; drawPages(currentPage()); }
+  else { $('catTitle').textContent = state.cat.title; $('catBack').hidden = false; $('catTools').hidden = false; addPartButton(); drawPages(currentPage()); }
 }
+
+// ---------- floating window ----------
+// Wide screens: a window that floats over the app. Drag it by the title bar, resize it from the
+// bottom-right corner. Where it sits is remembered on this device.
+const wide = () => innerWidth >= 700;
+const getWin = () => { try { return JSON.parse(localStorage.getItem('catWin') || 'null'); } catch (e) { return null; } };
+function placeWindow(win = getWin()) {
+  const p = $('catPanel');
+  if (!wide()) { for (const k of ['--fx', '--fy', '--fw', '--fh']) p.style.removeProperty(k); return; }
+  const W = innerWidth, H = innerHeight;
+  let { x, y, w, h } = win || { w: Math.min(520, W * 0.46), h: H - 110, x: W - Math.min(520, W * 0.46) - 16, y: 70 };
+  w = Math.max(300, Math.min(w, W - 16)); h = Math.max(240, Math.min(h, H - 16));
+  x = Math.max(8 - w + 120, Math.min(x, W - 120)); y = Math.max(8, Math.min(y, H - 52));
+  Object.entries({ '--fx': x, '--fy': y, '--fw': w, '--fh': h }).forEach(([k, v]) => p.style.setProperty(k, v + 'px'));
+  return { x, y, w, h };
+}
+function current_() { const r = $('catPanel').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: $('catPanel').classList.contains('min') ? (getWin()?.h || r.height) : r.height }; }
+function dragWith(handle, cls, move) {
+  handle.addEventListener('pointerdown', e => {
+    if (!wide() || e.button > 0 || (cls === 'dragging' && e.target.closest('button, input, a'))) return;
+    e.preventDefault();
+    const start = current_(), sx = e.clientX, sy = e.clientY, p = $('catPanel');
+    p.classList.add(cls);
+    try { handle.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    const mv = ev => placeWindow(move(start, ev.clientX - sx, ev.clientY - sy));
+    const up = () => {
+      p.classList.remove(cls);
+      handle.removeEventListener('pointermove', mv); handle.removeEventListener('pointerup', up); handle.removeEventListener('pointercancel', up);
+      try { localStorage.setItem('catWin', JSON.stringify(current_())); } catch (err) { /* ignore */ }
+    };
+    handle.addEventListener('pointermove', mv); handle.addEventListener('pointerup', up); handle.addEventListener('pointercancel', up);
+  });
+}
+dragWith($('catPanel').querySelector('.cathead'), 'dragging', (st, dx, dy) => ({ ...st, x: st.x + dx, y: st.y + dy }));
+dragWith($('catGrip'), 'sizing', (st, dx, dy) => ({ ...st, w: st.w + dx, h: st.h + dy }));
+// The app says when a survey is opened or closed, so the add buttons match.
+addEventListener('surveychange', () => {
+  if ($('catPanel').hidden) return;
+  if (tab === 'web') showWebsites(); else if (state.view === 'doc') addPartButton();
+});
+$('catMin').addEventListener('click', () => $('catPanel').classList.toggle('min'));
+// Double-click the title bar to shrink it to just the bar, like a Mac window.
+$('catPanel').querySelector('.cathead').addEventListener('dblclick', e => { if (wide() && !e.target.closest('button')) $('catPanel').classList.toggle('min'); });
+// Redraw the pages at the new width once a resize has finished.
+let lastW = 0, roT;
+new ResizeObserver(() => {
+  const w = $('catBody').clientWidth;
+  if (!w || Math.abs(w - lastW) < 8) return;
+  lastW = w; clearTimeout(roT);
+  roT = setTimeout(() => { if (state.view === 'doc' && state.doc && !$('catPanel').hidden) drawPages(currentPage()); }, 250);
+}).observe($('catBody'));
+addEventListener('resize', () => { if (!$('catPanel').hidden) placeWindow(); });
+
+// ---------- adding to the survey that is open ----------
+const survey = () => window.__survey;
+function toast(msg) {
+  const t = $('catToast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2200);
+}
+function addPartButton() { $('catAddPart').hidden = !survey()?.hasSurvey(); }
+$('catAddPart').addEventListener('click', () => {
+  const d = $('partDlg');
+  $('pdQty').value = '1';
+  $('pdDesc').value = hits.query || '';
+  $('pdNotes').value = state.cat ? `${state.cat.title} p.${currentPage()}` : '';
+  d.showModal();
+  setTimeout(() => $('pdDesc').focus(), 50);
+});
+$('pdCancel').addEventListener('click', () => $('partDlg').close());
+$('partForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const part = { qty: $('pdQty').value.trim(), desc: $('pdDesc').value.trim(), notes: $('pdNotes').value.trim() };
+  $('partDlg').close();
+  if (!part.desc && !part.notes) return;
+  const where = survey()?.addToSurvey({ part });
+  toast(where ? `Added to ${where}` : 'Open a survey first');
+});
 function close() {
   document.body.classList.remove('cat-open');
   $('catPanel').hidden = true;
@@ -117,17 +197,34 @@ async function showWebsites() {
      el('label', { class: 'frow' }, el('span', { textContent: 'Address' }), addr),
      el('button', { type: 'submit', class: 'addrow', textContent: 'Add website' }));
   addr.addEventListener('input', () => addr.setCustomValidity(''));
-  $('catBody').replaceChildren(
+  // While a survey is open: paste a link (e.g. a product page) straight into the survey.
+  const onSurvey = !!survey()?.hasSurvey();
+  const link = el('input', { type: 'url', placeholder: 'Paste a link', 'aria-label': 'Link to add to the survey', autocapitalize: 'off', inputMode: 'url' });
+  const linkName = el('input', { type: 'text', placeholder: 'What it is (optional)', 'aria-label': 'Link description' });
+  const addLink = onSurvey ? [el('h3', { class: 'grouphead', textContent: 'Add a link to this survey' }),
+    el('form', { class: 'group webadd', onsubmit: e => {
+      e.preventDefault();
+      const href = safeUrl(link.value.trim());
+      if (!href) { link.focus(); return; }
+      const where = survey().addToSurvey({ note: [linkName.value.trim(), href].filter(Boolean).join(': ') });
+      link.value = ''; linkName.value = '';
+      toast(where ? `Link added to ${where}` : 'Open a survey first');
+    } }, el('label', { class: 'frow' }, el('span', { textContent: 'Link' }), link),
+      el('label', { class: 'frow' }, el('span', { textContent: 'Description' }), linkName),
+      el('button', { type: 'submit', class: 'addrow', textContent: 'Add link to survey' }))] : [];
+  $('catBody').replaceChildren(...addLink,
     ...[...groups].flatMap(([g, items]) => [
       el('h3', { class: 'grouphead', textContent: g }),
       el('div', { class: 'group' }, items.map(w => el('div', { class: 'catrow' },
         el('a', { class: 'catopen', href: w.href, target: '_blank', rel: 'noopener' },
           el('span', { class: 'webico', 'aria-hidden': 'true', textContent: String(w.title || '?').trim().charAt(0).toUpperCase() }),
           el('span', { class: 'webtxt' }, el('span', { textContent: String(w.title || w.href) }), el('small', { textContent: new URL(w.href).hostname.replace(/^www\./, '') }))),
+        onSurvey ? el('button', { type: 'button', class: 'webaddto', textContent: 'Add', 'aria-label': `Add ${w.title} link to survey`,
+          onclick: () => { const where = survey().addToSurvey({ note: `${w.title}: ${w.href}` }); toast(where ? `Link added to ${where}` : 'Open a survey first'); } }) : null,
         w.mine !== undefined ? el('button', { type: 'button', class: 'catdel', textContent: 'Remove', 'aria-label': `Remove ${w.title}`,
           onclick: () => { const l = myWebsites(); l.splice(w.mine, 1); saveMyWebsites(l); showWebsites(); } }) : null)))]),
     el('h3', { class: 'grouphead', textContent: 'Add a website' }), add,
-    el('p', { class: 'groupfoot', textContent: 'Websites open in a browser window over the app. Tap Done there to come back to your survey. Sites you add here stay on this device.' }));
+    el('p', { class: 'groupfoot', textContent: 'Websites open in a browser window over the app.' + (onSurvey ? ' Copy the address of a page you want, then paste it at the top to add it to the survey.' : ' Open a survey to add links to it.') + ' Sites you add here stay on this device.' }));
 }
 
 async function showList() {
@@ -150,7 +247,7 @@ async function showList() {
   if (folder && !shared.some(c => c.folder === folder)) state.folder = '';
   const inFolder = state.folder;
   $('catTitle').textContent = inFolder || K.title;
-  $('catBack').hidden = !inFolder;
+  $('catBack').hidden = !inFolder; $('catAddPart').hidden = true;
   const all = [...shared, ...mine].filter(c => q ? (c.title + ' ' + c.group + ' ' + (c.folder || '')).toLowerCase().includes(q) : (c.folder || '') === inFolder);
   const folders = new Map();
   if (!q && !inFolder) for (const c of shared) if (c.folder) folders.set(c.folder, (folders.get(c.folder) || 0) + 1);
@@ -187,7 +284,7 @@ async function showList() {
 async function openCatalogue(c) {
   state.view = 'doc'; state.cat = c; state.zoom = 1;
   $('catTitle').textContent = c.title;
-  $('catBack').hidden = false; $('catTools').hidden = false;
+  $('catBack').hidden = false; $('catTools').hidden = false; addPartButton();
   $('catFind').value = '';
   hits.token++; Object.assign(hits, { list: [], byPage: new Map(), index: -1, done: true, query: '' }); showCount();
   const body = $('catBody');
@@ -370,5 +467,4 @@ $('catFind').addEventListener('search', e => { if (!e.target.value) find(''); })
 $('catNext').addEventListener('click', () => goTo(hits.index + 1));
 $('catPrev').addEventListener('click', () => goTo(hits.index - 1));
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('catPanel').hidden && !document.querySelector('dialog[open]')) close(); });
-let resizeT;
-addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (state.view === 'doc' && state.doc && !$('catPanel').hidden) drawPages(currentPage()); }, 300); });
+
