@@ -12,7 +12,8 @@ class MiniPDF {
     this._ctx = document.createElement('canvas').getContext('2d');
   }
 
-  addPage() { this.ops = []; this.pages.push(this.ops); }
+  // Pages are A4 portrait unless a size is given (landscape: addPage(PDF_H, PDF_W)).
+  addPage(w = PDF_W, h = PDF_H) { this.ops = []; this.W = w; this.H = h; this.pages.push({ ops: this.ops, w, h }); }
 
   // ---------- drawing ----------
   static n(v) { return (Math.round(v * 100) / 100).toString(); }
@@ -26,14 +27,14 @@ class MiniPDF {
     let s = `${n(lw)} w `;
     if (fill) s += `${MiniPDF.rgb(fill)} rg `;
     if (stroke) s += `${MiniPDF.rgb(stroke)} RG `;
-    s += `${n(x)} ${n(PDF_H - y - h)} ${n(w)} ${n(h)} re `;
+    s += `${n(x)} ${n(this.H - y - h)} ${n(w)} ${n(h)} re `;
     s += fill && stroke ? 'B' : fill ? 'f' : 'S';
     this.ops.push(s);
   }
 
   line(x1, y1, x2, y2, { color = '#000000', lw = 0.6, dash = null } = {}) {
     const n = MiniPDF.n;
-    this.ops.push(`${dash ? `[${dash.join(' ')}] 0 d ` : ''}${n(lw)} w ${MiniPDF.rgb(color)} RG ${n(x1)} ${n(PDF_H - y1)} m ${n(x2)} ${n(PDF_H - y2)} l S${dash ? ' [] 0 d' : ''}`);
+    this.ops.push(`${dash ? `[${dash.join(' ')}] 0 d ` : ''}${n(lw)} w ${MiniPDF.rgb(color)} RG ${n(x1)} ${n(this.H - y1)} m ${n(x2)} ${n(this.H - y2)} l S${dash ? ' [] 0 d' : ''}`);
   }
 
   // Freehand stroke through points [[x, y], ...] (page coordinates).
@@ -42,7 +43,23 @@ class MiniPDF {
     const n = MiniPDF.n;
     const p = pts.length === 1 ? [pts[0], [pts[0][0] + 0.1, pts[0][1]]] : pts;
     this.ops.push(`1 J 1 j ${n(lw)} w ${MiniPDF.rgb(color)} RG ` +
-      p.map(([x, y], i) => `${n(x)} ${n(PDF_H - y)} ${i ? 'l' : 'm'}`).join(' ') + ' S 0 J 0 j');
+      p.map(([x, y], i) => `${n(x)} ${n(this.H - y)} ${i ? 'l' : 'm'}`).join(' ') + ' S 0 J 0 j');
+  }
+
+  // Closed shape through points, filled and/or stroked.
+  poly(pts, { fill = null, stroke = '#000000', lw = 0.6 } = {}) {
+    const n = MiniPDF.n;
+    let s = `${n(lw)} w `;
+    if (fill) s += `${MiniPDF.rgb(fill)} rg `;
+    if (stroke) s += `${MiniPDF.rgb(stroke)} RG `;
+    s += pts.map(([x, y], i) => `${n(x)} ${n(this.H - y)} ${i ? 'l' : 'm'}`).join(' ') + ' h ';
+    this.ops.push(s + (fill && stroke ? 'B' : fill ? 'f' : 'S'));
+  }
+
+  circle(cx, cy, r, opts) {
+    const pts = [];
+    for (let i = 0; i < 48; i++) pts.push([cx + r * Math.cos(i * Math.PI / 24), cy + r * Math.sin(i * Math.PI / 24)]);
+    this.poly(pts, opts);
   }
 
   width(str, size, bold) {
@@ -51,7 +68,8 @@ class MiniPDF {
   }
 
   // Text whose baseline sits at y. align: left | center | right.
-  text(str, x, y, { size = 9, bold = false, color = '#000000', align = 'left', maxW = 0, minSize = 5 } = {}) {
+  // up: true writes it reading bottom to top, with x the baseline and y the point that align refers to.
+  text(str, x, y, { size = 9, bold = false, color = '#000000', align = 'left', maxW = 0, minSize = 5, up = false } = {}) {
     str = MiniPDF.clean(String(str ?? ''));
     if (!str) return;
     if (maxW) {
@@ -59,10 +77,16 @@ class MiniPDF {
       while (str.length > 1 && this.width(str, size, bold) > maxW) str = str.slice(0, -2) + '…';
     }
     const w = this.width(str, size, bold);
+    const n = MiniPDF.n;
+    if (up) {
+      if (align === 'center') y += w / 2;
+      else if (align === 'right') y += w;
+      this.ops.push(`BT /${bold ? 'F2' : 'F1'} ${n(size)} Tf ${MiniPDF.rgb(color)} rg 0 1 -1 0 ${n(x)} ${n(this.H - y)} Tm (${MiniPDF.esc(str)}) Tj ET`);
+      return;
+    }
     if (align === 'center') x -= w / 2;
     else if (align === 'right') x -= w;
-    const n = MiniPDF.n;
-    this.ops.push(`BT /${bold ? 'F2' : 'F1'} ${n(size)} Tf ${MiniPDF.rgb(color)} rg ${n(x)} ${n(PDF_H - y)} Td (${MiniPDF.esc(str)}) Tj ET`);
+    this.ops.push(`BT /${bold ? 'F2' : 'F1'} ${n(size)} Tf ${MiniPDF.rgb(color)} rg ${n(x)} ${n(this.H - y)} Td (${MiniPDF.esc(str)}) Tj ET`);
   }
 
   // Wraps text into lines that fit maxW; returns the lines.
@@ -88,7 +112,7 @@ class MiniPDF {
     let i = this.images.indexOf(img);
     if (i < 0) { this.images.push(img); i = this.images.length - 1; }
     const n = MiniPDF.n;
-    this.ops.push(`q ${n(w)} 0 0 ${n(h)} ${n(dx)} ${n(PDF_H - dy - h)} cm /Im${i} Do Q`);
+    this.ops.push(`q ${n(w)} 0 0 ${n(h)} ${n(dx)} ${n(this.H - dy - h)} cm /Im${i} Do Q`);
     return { x: dx, y: dy, w, h };
   }
 
@@ -124,10 +148,10 @@ class MiniPDF {
       `<< /Type /XObject /Subtype /Image /Width ${img.w} /Height ${img.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>\nstream\n`,
       img.bytes, '\nendstream']));
     const xobj = imgIds.map((id, i) => `/Im${i} ${id} 0 R`).join(' ');
-    const pageIds = this.pages.map(ops => {
+    const pageIds = this.pages.map(({ ops, w, h }) => {
       const body = MiniPDF.bytes(ops.join('\n'));
       const content = add([`<< /Length ${body.length} >>\nstream\n`, body, '\nendstream']);
-      return add([`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PDF_W} ${PDF_H}] /Contents ${content} 0 R /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> /XObject << ${xobj} >> >> >>`]);
+      return add([`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${w} ${h}] /Contents ${content} 0 R /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> /XObject << ${xobj} >> >> >>`]);
     });
     objs[catalog - 1] = [`<< /Type /Catalog /Pages ${pagesId} 0 R >>`];
     objs[pagesId - 1] = [`<< /Type /Pages /Kids [${pageIds.map(i => i + ' 0 R').join(' ')}] /Count ${pageIds.length} >>`];
